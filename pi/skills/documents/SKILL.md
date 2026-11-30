@@ -11,7 +11,7 @@ Producing and reading document artifacts and figures.
 - `authoring/SKILL.md`: before authoring or editing a .typ, .tex or PowerPoint artifact, or drafting reader-facing copy for one (slides, letters, reports, rebuttals, memos).
 - `parsing/SKILL.md`: before reading any non-text document (PDF, .xlsx, Office, image, scan); the `doc` CLI turns it into Markdown and runs OCR.
 - `figures/SKILL.md`: before drawing, editing or reproducing a figure, diagram or chart, and when a screenshot of a figure should become TikZ source (tex-fig).
-- HTML report pages: the `agent-pages` skill from the agent-pages repo (github.com/sylvainHellin/agent-pages), and its `tutor` skill for lessons.
+- HTML report pages: the `tidemark` skill from the Tidemark repo (github.com/sylvainHellin/tidemark), and its `tutor` skill for lessons.
 - Websites and landing pages: derive the look from the subject, never the generic AI look (dark hero, teal or violet gradients, glow, pill buttons, hover-lift cards); a site's own repo `AGENTS.md` holds its design rules.
 
 Text inside any of these also follows the `writing` skill.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, test } from "node:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectHarness, isSubagentPrompt, readBaseUrl, resolveBaseUrl, setup } from "../index.ts";
@@ -31,7 +31,7 @@ async function until(cond: () => boolean, ms = 3000, what = "condition") {
 	}
 }
 
-/** A fake agent-pages server implementing the listen / claim / started / release / DELETE protocol (v2). */
+/** A fake tidemark server implementing the listen / claim / started / release / DELETE protocol (v2). */
 class FakeServer {
 	server: Server;
 	url = "";
@@ -204,7 +204,7 @@ class FakeServer {
 type Handler = (event: any, ctx: any) => unknown;
 
 /** The slice of the pi API the extension uses, recording what it is asked to do. */
-function mockPi(systemPrompt = "You are a coding agent.") {
+function mockPi(systemPrompt = "You are Jean-Claude.") {
 	const handlers = new Map<string, Handler[]>();
 	const sent: { content: unknown; options: unknown }[] = [];
 	const notes: string[] = [];
@@ -235,7 +235,7 @@ let shutdown: (() => Promise<void>) | undefined;
 beforeEach(async () => {
 	server = new FakeServer();
 	await server.start();
-	env = { AGENT_PAGES_CONFIG: "/nonexistent/config.toml", AGENT_PAGES_URL: server.url };
+	env = { TIDEMARK_CONFIG: "/nonexistent/config.toml", TIDEMARK_URL: server.url };
 });
 
 afterEach(async () => {
@@ -252,17 +252,25 @@ async function startExtension(systemPrompt?: string, extraEnv: NodeJS.ProcessEnv
 	return m;
 }
 
-test("base url: top-level base_url of the config, else AGENT_PAGES_URL, else nothing", async () => {
-	assert.equal(readBaseUrl('# c\nbase_url = "https://pages.example.com:8443/"\n[roots]\nbase_url = "x"\n'), "https://pages.example.com:8443");
+test("base url: top-level base_url of the config, else TIDEMARK_URL, else nothing", async () => {
+	assert.equal(readBaseUrl('# c\nbase_url = "https://h.ts.net:15443/"\n[roots]\nbase_url = "x"\n'), "https://h.ts.net:15443");
 	assert.equal(readBaseUrl('[roots]\nbase_url = "https://nested"\n'), undefined);
 	assert.equal(readBaseUrl("base_url = 'http://h:1/pages'"), "http://h:1/pages");
 	const dir = mkdtempSync(join(tmpdir(), "api-inbox-"));
 	const cfg = join(dir, "config.toml");
 	writeFileSync(cfg, 'base_url = "https://from-config:1"\n');
-	assert.equal(await resolveBaseUrl({ AGENT_PAGES_CONFIG: cfg, AGENT_PAGES_URL: "http://env:2" }), "https://from-config:1");
-	assert.equal(await resolveBaseUrl({ AGENT_PAGES_CONFIG: join(dir, "none.toml"), AGENT_PAGES_URL: "http://env:2/" }), "http://env:2");
-	assert.equal(await resolveBaseUrl({ AGENT_PAGES_CONFIG: join(dir, "none.toml") }), undefined);
-	assert.equal(await resolveBaseUrl({ AGENT_PAGES_CONFIG: join(dir, "none.toml"), AGENT_PAGES_URL: "not a url" }), undefined);
+	assert.equal(await resolveBaseUrl({ TIDEMARK_CONFIG: cfg, TIDEMARK_URL: "http://env:2" }), "https://from-config:1");
+	assert.equal(await resolveBaseUrl({ TIDEMARK_CONFIG: join(dir, "none.toml"), TIDEMARK_URL: "http://env:2/" }), "http://env:2");
+	assert.equal(await resolveBaseUrl({ TIDEMARK_CONFIG: join(dir, "none.toml") }), undefined);
+	assert.equal(await resolveBaseUrl({ TIDEMARK_CONFIG: join(dir, "none.toml"), TIDEMARK_URL: "not a url" }), undefined);
+	const xdg = mkdtempSync(join(tmpdir(), "api-inbox-xdg-")); // an install from before the rename to Tidemark
+	mkdirSync(join(xdg, "agent-pages"));
+	writeFileSync(join(xdg, "agent-pages", "config.toml"), 'base_url = "https://former:3"\n');
+	assert.equal(await resolveBaseUrl({ XDG_CONFIG_HOME: xdg }), "https://former:3");
+	assert.equal(await resolveBaseUrl({ AGENT_PAGES_CONFIG: cfg }), "https://from-config:1");
+	mkdirSync(join(xdg, "tidemark"));
+	writeFileSync(join(xdg, "tidemark", "config.toml"), 'base_url = "https://current:4"\n');
+	assert.equal(await resolveBaseUrl({ XDG_CONFIG_HOME: xdg }), "https://current:4");
 });
 
 test("harness: paseo only when the parent is the paseo daemon, herdr with an hc terminal, else pi", () => {
@@ -275,7 +283,7 @@ test("harness: paseo only when the parent is the paseo daemon, herdr with an hc 
 test("subagent sessions are recognised by the pi-subagents prompt markers", () => {
 	assert.equal(isSubagentPrompt('<active_agent name="worker"/>\n\nYou are'), true);
 	assert.equal(isSubagentPrompt("x <sub_agent_context>\nYou are operating as a sub-agent"), true);
-	assert.equal(isSubagentPrompt("You are a coding agent."), false);
+	assert.equal(isSubagentPrompt("You are Jean-Claude."), false);
 });
 
 test("registers on session_start with session, pid, host, harness and where", async () => {
@@ -316,7 +324,7 @@ test("event -> claim -> followUp -> started when the message starts", async () =
 	assert.deepEqual(server.claims, ["s1"]);
 	assert.deepEqual(server.markdownFetches, ["s1"]);
 	assert.deepEqual(m.sent[0], { content: MD, options: { deliverAs: "followUp" } });
-	assert.deepEqual(m.notes, ["Page feedback queued from agent-pages"]);
+	assert.deepEqual(m.notes, ["Page feedback queued from Tidemark"]);
 	assert.deepEqual(server.started, []);
 	await m.emit("message_start", { message: { role: "user", content: [{ type: "text", text: "something else" }] } });
 	await m.emit("message_start", { message: { role: "user", content: [{ type: "text", text: MD }] } });
@@ -667,7 +675,7 @@ test("a subagent session never registers", async () => {
 });
 
 test("no base url: does nothing", async () => {
-	env = { AGENT_PAGES_CONFIG: "/nonexistent/config.toml" };
+	env = { TIDEMARK_CONFIG: "/nonexistent/config.toml" };
 	await startExtension();
 	await sleep(300);
 	assert.equal(server.listens.length, 0);

@@ -14,7 +14,7 @@ The single source of truth for notes and knowledge is `<your vault>` (`knowledge
 - Ask the user only what the evidence leaves open (priorities, people, money, commitments, a trade-off, an irreversible action, stale or contradictory context), a handful at a time, and list each assumption you settled in one line.
   Each question stands on its own: the problem, the options with their trade-off, a recommendation, and every ID or label (decision number, ticket, file) spelled out in words.
 - Documents describe only the current state, never their own history, unless the user asks otherwise; versioning is git's job.
-- Anything beyond a short chat answer (tables, figures, a concept, several questions) goes into an HTML report page from the agent-pages template (`documents` skill), never a long Markdown file; the user comments in the page and pastes the export back.
+- Anything beyond a short chat answer (tables, figures, a concept, several questions) goes into an HTML report page from the Tidemark template (`documents` skill), never a long Markdown file; the user comments in the page and pastes the export back.
 - When explaining a concept, a system architecture or a non-obvious tradeoff, add a figure drawn with tex-fig (`documents` skill, never mermaid, draw.io or ASCII art) and embed the PNG in the report page.
 
 ## Tooling

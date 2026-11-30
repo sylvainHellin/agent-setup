@@ -7,7 +7,7 @@
     }
   ],
   "skills": [
-    "~/code/agent-pages/skills"
+    "~/code/tidemark/skills"
   ],
   "compaction": {
     "enabled": true

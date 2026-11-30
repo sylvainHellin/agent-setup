@@ -10,7 +10,7 @@ Then add the npm packages from [`../settings.example.json`](../settings.example.
 
 | Name | What it does | Depends on |
 |---|---|---|
-| `agent-pages-inbox/` | Holds one SSE stream per session to the agent-pages server and queues a page's comment export as a follow-up when the page's Send to agent targets this session; off in subagent sessions; `npm test`. | the [agent-pages](https://github.com/sylvainHellin/agent-pages) server (`base_url` in its `config.toml`, else `AGENT_PAGES_URL`), silent without either |
+| `tidemark-inbox/` | Holds one SSE stream per session to the Tidemark server and queues a page's comment export as a follow-up when the page's Send to agent targets this session; off in subagent sessions; `npm test`. | the [Tidemark](https://github.com/sylvainHellin/tidemark) server (`base_url` in its `config.toml`, else `TIDEMARK_URL`), silent without either |
 | `annotate.ts` | `/annotate` opens the latest answers (`/annotate N` one answer, `/annotate <path>` a file) in a TUI overlay for line and general comments, which stay editable and deletable and are typed in a vim input, then sends them back as one message. | `plan/`, `shared/session-answers.ts`, `shared/tool-path.ts`, `smart-compact/src/prompts.ts`; optional `pi-vim` for the vim input |
 | `bash-timeout.ts` | Re-registers `bash` with a 300 s default timeout, so no command hangs a session; an explicit `timeout` still wins. | |
 | `branch.ts` | `/branch [name]` forks the session into a new tab of the Herdr desktop app for a side quest. | `shared/hc-pane.ts`; the Herdr app (`herdr-app` and `hc` CLIs) |
@@ -21,7 +21,7 @@ Then add the npm packages from [`../settings.example.json`](../settings.example.
 | `narrow/` | Below 60 terminal columns, such as a phone, the transcript turns compact: thinking hidden, Markdown tables as nested lists, tool calls cut to two lines, tool results hidden unless they failed or are expanded; decided per render, so it follows the pane width live; `npm test`. | |
 | `notify.ts` | Desktop notification and terminal bell when a turn ends. | `shared/notify.ts`; optional terminal-notifier on macOS |
 | `orchestrator/` | `/orchestrator [off]` turns the session into a dispatcher that delegates reading, research and edits to subagents. | `@tintinweb/pi-subagents`; agent definitions in `../agents/`; `footer/` for the indicator |
-| `plan-mode/` | `/plan-mode [off]` holds the session in read-only planning: explore, ask only what the evidence leaves open, write a plan page or file, stop. | `footer/` for the indicator; optional `agent-pages` skill for the plan page; `annotate.ts` to review a markdown plan |
+| `plan-mode/` | `/plan-mode [off]` holds the session in read-only planning: explore, ask only what the evidence leaves open, write a plan page or file, stop. | `footer/` for the indicator; optional `tidemark` skill for the plan page; `annotate.ts` to review a markdown plan |
 | `prefer-read.ts` | Blocks `cat`, `sed -n`, `head` and `tail` file reads in bash and tells the agent to use `read`. | |
 | `prune/` | `/prune` copies the branch into a new, reduced session without an LLM summary; the `prune` tool does the same in place; above 120k tokens the extension prunes on its own at a seam such as a turn end or a commit (`PI_AUTO_PRUNE=0` turns it off); thinking is stripped on a cold cache or with a prune. | `smart-compact/src/prompts.ts`; `@tintinweb/pi-subagents` (result names) |
 | `python-repl/` | `python` tool backed by a persistent IPython kernel per session (polars, pandas, duckdb, matplotlib, ...), with `PI_SESSION_ID` and `PI_SESSION_FILE` set as for `bash`; `/python-reset`. | uv |
@@ -65,7 +65,7 @@ ln -s "$(brew --prefix pi-coding-agent)/libexec/lib/node_modules" node_modules  
 tsc -p .
 (cd prune && node --import ./tests/ts-resolve.mjs --test tests/*.test.ts)
 (cd narrow && npm test)
-(cd agent-pages-inbox && npm test)
+(cd tidemark-inbox && npm test)
 (cd smart-compact && pnpm install && pnpm test)
 ```
 

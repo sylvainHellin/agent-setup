@@ -28,10 +28,10 @@ dispatch an agent for what a single `web search` answers.
 
 Once aligned (or if the task is straightforward), deliver the plan. If it is short,
 answer directly in the response. If it is long, or I will want to comment on it, build
-it as an HTML report page (`agent-pages` skill): `agent-pages new <dir>/<YYYY-MM-DD>_plan-<slug>.html`
+it as an HTML report page (`tidemark` skill): `tidemark new <dir>/<YYYY-MM-DD>_plan-<slug>.html`
 in the folder where the repo keeps what I review (AGENTS.md), or any path I name,
 write the plan into the page with the questions as question cards, run
-`agent-pages open` and tell me the path. The plan should be tight (no
+`tidemark open` and tell me the path. The plan should be tight (no
 filler, repetition, or verbose explanation): a short overview of the architecture (what
 changes, where, and why), plus system design, interfaces, and the architectural
 decisions taken. No need to go deep into implementation details.

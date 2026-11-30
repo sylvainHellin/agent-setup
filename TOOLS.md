@@ -15,7 +15,7 @@ The skills in `pi/skills/` name the ones they call.
 | [tts-cli](https://github.com/sylvainHellin/tts-cli) | `tts` | Text to speech: a thin wrapper around the MiniMax API, with optional local CPU backends (Kokoro, StyleTTS2, Chatterbox). |
 | [textfold](https://github.com/sylvainHellin/textfold) | `textfold` | Fork of TextFold (chenxiachan/textfold), which folds any text from a one-screen map down to every word. |
 | [agent-cli](https://github.com/sylvainHellin/agent-cli) | `agent` | Spawns, steers and resumes background pi subagents from the shell. |
-| [agent-pages](https://github.com/sylvainHellin/agent-pages) | `agent-pages` | HTML report pages and lessons the reader comments on in the browser: the page template, the CLI, a server with a library app, and the `agent-pages` and `tutor` skills. |
+| [Tidemark](https://github.com/sylvainHellin/tidemark) | `tidemark` | HTML report pages and lessons the reader comments on in the browser: the page template, the CLI, a server with a library app, and the `tidemark` and `tutor` skills. |
 | [tex-fig](https://github.com/sylvainHellin/tex-fig) | | LaTeX/TikZ package that gives every figure in papers and slides one consistent look (`documents` skill). |
 | [helix-anywhere](https://github.com/sylvainHellin/helix-anywhere) | | Edit the selected text of any macOS application in the Helix editor and paste it back. |
 

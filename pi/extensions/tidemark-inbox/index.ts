@@ -1,5 +1,5 @@
 /**
- * agent-pages inbox: lets the agent-pages server hand a page's comment export to the pi session
+ * tidemark inbox: lets the Tidemark server hand a page's comment export to the pi session
  * that wrote the page ("Send to agent"), queued as a follow-up until the current turn ends.
  *
  * On every session_start (startup, /new, /resume, fork, reload) it opens one SSE stream,
@@ -26,14 +26,16 @@
  * live, with one short deadline, then closes the stream.
  * An SSE event `superseded` (another pi took over this session) closes the stream for good, with no DELETE.
  *
- * The base URL is `base_url` from the agent-pages config (`$AGENT_PAGES_CONFIG`, else
- * `$XDG_CONFIG_HOME/agent-pages/config.toml`, else `~/.config/agent-pages/config.toml`, the same
- * lookup as agent-pages itself), else `$AGENT_PAGES_URL`; with neither the extension does nothing.
+ * The base URL is `base_url` from the tidemark config (`$TIDEMARK_CONFIG`, else
+ * `$XDG_CONFIG_HOME/tidemark/config.toml`, else `~/.config/tidemark/config.toml`, else the same
+ * files under the former name agent-pages, the lookup of Tidemark itself), else `$TIDEMARK_URL`;
+ * with neither the extension does nothing.
  * Subagent sessions (pi-subagents children, recognised by their prompt markers) never register.
  * Nothing here throws into pi or blocks startup, and the one notice is the line shown on injection.
  */
 
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
@@ -50,9 +52,9 @@ const STARTED_MIN_BACKOFF_MS = 2_000;
 const STARTED_MAX_BACKOFF_MS = 60_000;
 const SHUTDOWN_MS = 1_500; // Paseo sends SIGKILL 2 s after closing a pi's stdin
 const REQUEST_MS = 10_000;
-const NOTICE = "Page feedback queued from agent-pages";
+const NOTICE = "Page feedback queued from Tidemark";
 /** Where a reloading instance leaves its ledger for the next one: one map per process, keyed by session id. */
-const HANDOVER = Symbol.for("agent-pages-inbox.handover");
+const HANDOVER = Symbol.for("tidemark-inbox.handover");
 
 export interface Options {
 	env?: NodeJS.ProcessEnv;
@@ -75,7 +77,7 @@ export interface Options {
 	parentCommand?: () => Promise<string | undefined>;
 }
 
-/** `base_url` from the top level of an agent-pages config (keys under a `[table]` do not count), without a trailing slash. */
+/** `base_url` from the top level of a Tidemark config (keys under a `[table]` do not count), without a trailing slash. */
 export function readBaseUrl(toml: string): string | undefined {
 	const top = toml.split(/^\s*\[/m)[0];
 	const m = top.match(/^\s*base_url\s*=\s*(["'])(.*?)\1/m);
@@ -94,11 +96,14 @@ function cleanUrl(raw: string | undefined): string | undefined {
 }
 
 export function configPath(env: NodeJS.ProcessEnv): string {
-	if (env.AGENT_PAGES_CONFIG) return env.AGENT_PAGES_CONFIG;
-	return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "agent-pages", "config.toml");
+	if (env.TIDEMARK_CONFIG || env.AGENT_PAGES_CONFIG) return (env.TIDEMARK_CONFIG || env.AGENT_PAGES_CONFIG) as string;
+	const base = env.XDG_CONFIG_HOME || join(homedir(), ".config");
+	const path = join(base, "tidemark", "config.toml");
+	const former = join(base, "agent-pages", "config.toml"); // an install from before the rename to Tidemark
+	return !existsSync(path) && existsSync(former) ? former : path;
 }
 
-/** The server's base URL: the config's `base_url` when present, else `AGENT_PAGES_URL`, else undefined. */
+/** The server's base URL: the config's `base_url` when present, else `TIDEMARK_URL`, else undefined. */
 export async function resolveBaseUrl(env: NodeJS.ProcessEnv): Promise<string | undefined> {
 	try {
 		const fromConfig = readBaseUrl(await readFile(configPath(env), "utf-8"));
@@ -106,7 +111,7 @@ export async function resolveBaseUrl(env: NodeJS.ProcessEnv): Promise<string | u
 	} catch {
 		// no config on this machine
 	}
-	return cleanUrl(env.AGENT_PAGES_URL);
+	return cleanUrl(env.TIDEMARK_URL);
 }
 
 /**

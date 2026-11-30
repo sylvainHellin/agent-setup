@@ -239,7 +239,7 @@ export default function pythonReplExtension(pi: ExtensionAPI): void {
       notice = LOST_NOTICE;
     }
     if (!kernel) {
-      // Same session variables as the bash tool, so CLIs such as agent-pages find the session.
+      // Same session variables as the bash tool, so CLIs such as tidemark find the session.
       // A kernel never outlives its session (session_shutdown stops it), so the id stays valid.
       const env: NodeJS.ProcessEnv = { ...process.env, PI_SESSION_ID: ctx.sessionManager.getSessionId() };
       const sessionFile = ctx.sessionManager.getSessionFile();
