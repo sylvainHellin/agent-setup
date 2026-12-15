@@ -1,6 +1,6 @@
 # AI assistant blueprint
 
-The harness used is [pi](https://github.com/earendil-works/pi-coding-agent), a minimal, extensible terminal coding agent, applied daily to coding tasks, as well as scientific and administrative work.
+The harness used is [pi](https://github.com/earendil-works/pi), a minimal, extensible terminal coding agent, applied daily to coding tasks, as well as scientific and administrative work.
 The skills and instruction files are plain Markdown and transfer to other harnesses, but the extensions are pi-specific.
 
 It is meant as an inspiration to adapt and customize, rather than a setup to copy exactly as it is.

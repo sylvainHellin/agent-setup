@@ -27,7 +27,7 @@ Not public yet:
 
 | Tool | What it is for |
 |---|---|
-| [pi](https://github.com/earendil-works/pi-coding-agent) | The coding agent harness everything here plugs into: extensions, skills, prompts, subagent definitions. |
+| [pi](https://github.com/earendil-works/pi) | The coding agent harness everything here plugs into: extensions, skills, prompts, subagent definitions. |
 | [@tintinweb/pi-subagents](https://www.npmjs.com/package/@tintinweb/pi-subagents) | pi package that adds the `Agent` tool and runs the subagents defined in `pi/agents/`. |
 | [pi-vim](https://github.com/lajarre/pi-vim) | pi package that gives the prompt editor a vim mode. |
 | [Herdr](https://herdr.dev) | Desktop app for terminals and coding agents; pi reports its working, blocked and done state to it, and its phone app follows the same sessions. |
