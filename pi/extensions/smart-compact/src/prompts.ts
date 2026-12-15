@@ -54,7 +54,7 @@ export const SMART_COMPACT_HANDOFF_TEMPLATE = SMART_COMPACT_HANDOFF_ITEMS.map((i
  * tripped Anthropic's `reasoning_extraction` refusal classifier: the request
  * ended with stop_reason "refusal" and zero content, deterministically, on
  * every smart compaction from 2026-08-31 ~15:00 onward. Replay bisection
- * (P1-P5, /tmp/probe-smart-compact.py that day) isolated the trigger to this
+ * (P1-P5) isolated the trigger to this
  * advisory's text. Keep the rubric free of instructions that read like dumping
  * or duplicating model output: no "quote/verbatim", no "state that exists only
  * in this context".

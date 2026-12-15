@@ -31,7 +31,7 @@ Then add the npm packages from [`../settings.example.json`](../settings.example.
 | `redraw.ts` | `/redraw` forces a full TUI repaint after a resize leaves stray characters. | |
 | `review.ts` | `/review` lists every file the agent edited in this session, from the session log, with diffs and inline comments to send back. | `shared/diff-utils.ts`, `shared/tool-path.ts`; pbcopy, wl-copy, xclip or xsel for copying |
 | `safe-write.ts` | `write` refuses to overwrite an existing file and points the agent to `edit`; in the bash mode, `wr <path>` and a plain `>` onto an existing file are refused the same way and point to `edt`. | `shared/bash-write-targets.ts`, `shared/tool-path.ts` |
-| `session-channel/` | The `sessions` tool lists the other live pi sessions on this machine, reads the last turns of one, and sends one a message through its inbox, framed as a peer's; a message steers into a busy session and starts a turn in an idle one, except for a reply or past 3 wake-ups per sender in 10 minutes; registry and inboxes in `~/.pi/agent/session-channel/` (`PI_SESSION_CHANNEL_DIR` overrides). `agent.ts` is the `agent` CLI (`bin/agent` on the PATH): `agent run <role> "<task>"` starts a subagent with a role from `../agents/` as a separate pi process in a background Rex tab and posts its exit and report to the lead as a message that starts a turn; `agent alarm`, `agent msg`, `agent ls`, `agent watch`, `agent sessions` and `agent read` cover the rest (`agent --help`); in a Rex pane each child gets a status record; `npm test`. | Node 22.6 or later (runs `.ts` directly); [Rex](https://www.superlogical.com/rex/docs/installation) for `agent run` and `agent alarm` |
+| `session-channel/` | The `sessions` tool lists the other live pi sessions on this machine, reads the last turns of one, and sends one a message through its inbox, framed as a peer's; a message steers into a busy session and starts a turn in an idle one, except for a reply or past 3 wake-ups per sender in 10 minutes; registry and inboxes in `~/.pi/agent/session-channel/` (`PI_SESSION_CHANNEL_DIR` overrides). `agent.ts` is the `agent` CLI (`bin/agent` on the PATH): `agent run <role> "<task>"` starts a subagent with a role from `../agents/` as a separate pi process in a background Rex tab and posts its exit and report to the lead as a message that starts a turn; `agent alarm`, `agent msg`, `agent ls`, `agent watch`, `agent sessions` and `agent read` cover the rest (`agent --help`); in a Rex pane each child gets a status record; `npm test`. | Node 22.18 or later (runs `.ts` directly); [Rex](https://www.superlogical.com/rex/docs/installation) for `agent run` and `agent alarm` |
 | `session-name-date.ts` | Prefixes every session name with today's date unless it already starts with one. | |
 | `smart-compact/` | Escalating reminders past a token boundary; the agent compacts itself with the `smart_compact` tool and its own handoff, saved under `.agents/handoff/`; the reminders stay quiet while the automatic prune of `prune/` runs, until it stops paying, and never reach a subagent started by the `agent` CLI; `/smart-compact`, `/smart-boundary`. | `prune/src/estimate.ts`, `prune/src/auto-config.ts`, `shared/agent-child.ts`; vendored fork of dasomji/pi-smart-compact (MIT, `smart-compact/LICENSE`) |
 | `static-indicator.ts` | Replaces the animated spinner with a static glyph, which removes a repaint timer of 12.5 frames per second; `/spinner` toggles. | |
@@ -68,7 +68,7 @@ ln -s ~/.pi/agent/extensions/session-channel/bin/agent ~/.local/bin/agent
 for f in edt wr py; do ln -s ~/.pi/agent/extensions/bash-mode/bin/$f ~/.local/bin/$f; done
 ```
 
-- `agent` runs `session-channel/agent.ts` with Node 22.6 or later; `agent --help` prints the usage.
+- `agent` runs `session-channel/agent.ts` with Node 22.18 or later, the first release that runs TypeScript without a flag; `agent --help` prints the usage.
 - `edt <path>` applies exact search-and-replace blocks read from stdin and prints the diff; `wr <path>` writes stdin to a new file and refuses an existing one (Node).
 - `py '<code>'` runs Python in an IPython kernel kept per pi session (`PI_SESSION_ID`), so loaded data survives between calls; it starts the kernel through `uv`.
 
@@ -79,7 +79,7 @@ pi loads the extensions without `node_modules`; typechecking needs a link to the
 ```sh
 cd pi/extensions
 ln -s ~/.pi/agent/install/releases/"$(cat ~/.pi/agent/install/current-version)"/node_modules node_modules
-tsc -p .
+pnpm --package=typescript dlx tsc -p . --noEmit
 node --test shared/tests/*.test.ts
 (cd prune && node --import ./tests/ts-resolve.mjs --test tests/*.test.ts)
 (cd narrow && npm test)

@@ -41,11 +41,13 @@ ln -s ~/code/agent-setup/pi/prompts    ~/.pi/agent/prompts
 cp pi/AGENTS.md pi/keybindings.json ~/.pi/agent/
 cp pi/SYSTEM.md ~/.pi/agent/APPEND_SYSTEM.md
 mkdir -p ~/.local/bin && ln -s ~/.pi/agent/extensions/session-channel/bin/agent ~/.local/bin/agent
+for f in edt wr py; do ln -s ~/.pi/agent/extensions/bash-mode/bin/$f ~/.local/bin/$f; done
 ```
 
 `APPEND_SYSTEM.md` adds the persona to pi's default system prompt; saved as `SYSTEM.md`, it replaces that prompt instead.
 The placeholders in `AGENTS.md` and `APPEND_SYSTEM.md` need filling in, and [`pi/settings.example.json`](pi/settings.example.json) merges into `~/.pi/agent/settings.json`; pi picks everything up after a restart.
-The last line puts the `agent` command on the PATH (`~/.local/bin` must be on it): it starts each subagent as a separate pi process in a background Rex tab and wakes the calling session when the child ends (`agent --help`).
+The last two lines put the `agent` command and the bash mode's `edt`, `wr` and `py` on the PATH (`~/.local/bin` must be on it, and Node 22.18 or later installed).
+`agent` starts each subagent as a separate pi process in a background Rex tab and wakes the calling session when the child ends (`agent --help`).
 The third-party CLIs and apps the skills call, Rex among them, are listed in [`TOOLS.md`](TOOLS.md), with install steps for macOS and Linux.
 
 For report pages and lessons, Tidemark installs as its README describes (sections Install, Configure and Agent skills).

@@ -22,7 +22,7 @@ export interface Role {
 }
 
 /** Roles that do not count toward the limit of heavy children: read-only and short. */
-export const LIGHT_ROLES = new Set(["scout", "researcher", "recall"]);
+export const LIGHT_ROLES = new Set(["scout", "researcher"]);
 export const MAX_HEAVY = 3;
 
 /** A role's `tools:` entry as a pi `--tools` name: `ext:python-repl/python` is `python`. */

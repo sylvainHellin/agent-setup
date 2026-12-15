@@ -40,7 +40,7 @@ TUM_BLACK       = "#1A1A1A"
 TUM_ORDINAL = [TUM_BLUE_LIGHT, TUM_BLUE, TUM_BLUE_DARK, TUM_BLUE_DARKER]
 
 # 10-color qualitative palette from the official ASE swatchbook (matches the
-# `chart-colors` constant in tum-presentation.typ). Use when an ordinal blue
+# TUM brand chart colours). Use when an ordinal blue
 # gradient is not enough (e.g. unrelated categories, scatter clusters).
 TUM_QUALITATIVE = [
     "#0F1B5F", "#69085A", "#9C0D16", "#C4071B", "#D64C13",

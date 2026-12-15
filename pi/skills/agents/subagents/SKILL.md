@@ -21,7 +21,7 @@ A task is self-contained, since the child has not seen this conversation, and a 
   A child expected to run longer than about 15 minutes must be steerable that way, and every child is.
 - `agent msg <name> "<text>"` to a child that has ended (done, closed, killed, crashed) restarts it on its own pi session with the same role, model and cwd and the text as its prompt; it reports on exit again and counts against the heavy limit.
 - `agent alarm 30m "<text>"` wakes the lead later, to check on a child that may hang; `agent msg`, `agent sessions` and `agent read` also reach other live pi sessions on the machine.
-- At most three heavy children (any role but `scout`, `researcher` and `recall`) run at once per lead; the light roles have no limit.
+- At most three heavy children (any role but `scout` and `researcher`) run at once per lead; the light roles have no limit.
 - Children start no subagents, so a skill step that dispatches a reviewer (the `writing` skill's fresh-eyes pass) never runs inside a worker; the lead dispatches that reviewer after the worker returns.
 - Never repeat searches or reads you delegated; wait for the child's report instead.
 - A worker edits and commits in the checkout it is given.

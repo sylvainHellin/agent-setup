@@ -75,11 +75,13 @@ pi install npm:pi-vim
 On macOS, the command-line tools and apps come from Homebrew:
 
 ```sh
-brew install ripgrep fd uv pnpm gh jq typst tectonic pandoc poppler imagemagick ffmpeg stow worktrunk lazygit yazi zoxide neovim rustup
+brew install node ripgrep fd uv pnpm gh jq typst tectonic pandoc poppler imagemagick ffmpeg stow worktrunk lazygit yazi zoxide neovim rustup
 brew install --cask ghostty obsidian zotero browseros superwhisper
 ```
 
-On Linux, the same command-line tools come from the distribution's package manager (`ripgrep`, `fd-find`, `gh`, `jq`, `pandoc`, `poppler-utils`, `imagemagick`, `ffmpeg`, `stow`, `neovim`) and the rest from their own installers (uv, pnpm, rustup, typst, tectonic, worktrunk, lazygit, yazi, zoxide).
+On Linux, the same command-line tools come from the distribution's package manager (`ripgrep`, `fd-find`, `gh`, `jq`, `pandoc`, `poppler-utils`, `imagemagick`, `ffmpeg`, `stow`, `neovim`) and the rest from their own installers (Node, uv, pnpm, rustup, typst, tectonic, worktrunk, lazygit, yazi, zoxide).
+The `agent` CLI and the bash mode's helpers need Node 22.18 or later on the PATH, newer than most distributions ship, and the pi.dev installer keeps its own Node off the PATH; [nodejs.org](https://nodejs.org/en/download) lists the installers.
+Debian and Ubuntu install `fd` as `fdfind`, so link it under the name the skills call: `ln -s "$(command -v fdfind)" ~/.local/bin/fd`.
 
 On both, once uv, pnpm and worktrunk are there:
 

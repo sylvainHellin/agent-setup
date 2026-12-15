@@ -2,8 +2,8 @@
 
 ## 2026-10-27 - Share the agent setup through a new public repo instead of opening the dotfiles
 
-Why: the private dotfiles carry employer, tax and family procedures in their skills and secrets in their history, so a fresh repo without history is safer than a cleanup of the old one.
-Rejected: making `sylvainHellin/dotfiles` public after a secret rotation and a history rewrite.
+Why: the private dotfiles carry personal procedures in their skills and a history not meant for publication, so a fresh repo without history is safer than a cleanup of the old one.
+Rejected: making the private dotfiles public after a history rewrite.
 Source: chat with Sylvain, 2026-10-27.
 Status: accepted
 

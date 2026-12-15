@@ -1,5 +1,5 @@
 /**
- * Narrow: a compact transcript when the terminal is narrower than 60 columns, such as an upright phone in the Herdr app.
+ * Narrow: a compact transcript when the terminal is narrower than 60 columns, such as an upright phone in a remote terminal app.
  *
  * Below the threshold:
  * - thinking blocks are hidden,

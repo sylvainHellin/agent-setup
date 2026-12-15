@@ -38,7 +38,7 @@ shows one's screen, rex block close <block> ends it (its exit message still arri
       steer (agent msg <name>) in a background tab of the lead's Rex session ("agents" outside Rex).
       Prints the name, the Rex block and the report path. An interactive child at rest for 1h
       (AGENT_IDLE_CLOSE) is closed and the lead told so.
-      At most ${MAX_HEAVY} heavy children (any role but scout, researcher and recall) run at once per session.
+      At most ${MAX_HEAVY} heavy children (any role but scout and researcher) run at once per session.
   agent ls [--session id] [--all] [--json]
                                          this session's children and alarms: state, exit code, report; --all,
                                          or a shell without PI_SESSION_ID, lists every lead's children on this
@@ -516,7 +516,7 @@ function cmdRun(c: Ctx, argv: string[]): number {
 					(r): r is ChildRecord => r.kind === "child" && !LIGHT_ROLES.has(r.role) && ["starting", "running"].includes(childState(r)),
 				);
 				if (heavy.length >= MAX_HEAVY)
-					return `Not started: ${heavy.length} heavy children already run for this session (${heavy.map((r) => r.name).join(", ")}); at most ${MAX_HEAVY} at once. Wait for one to exit (its message arrives here, agent ls shows them), or use a scout, researcher or recall child.`;
+					return `Not started: ${heavy.length} heavy children already run for this session (${heavy.map((r) => r.name).join(", ")}); at most ${MAX_HEAVY} at once. Wait for one to exit (its message arrives here, agent ls shows them), or use a scout or researcher child.`;
 			}
 			const name = f.values.name ?? claimNext(dir, role.name);
 			if (f.values.name && !claim(dir, name)) return `Not started: this session already has a child or alarm named ${name}; pick another --name.`;

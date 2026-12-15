@@ -1,5 +1,5 @@
 /**
- * Shared diff utilities used by code-review.ts and review-drafts.ts.
+ * Shared diff utilities used by diff.ts and review.ts.
  *
  * Not an extension: no default export. Lives in a subdirectory so
  * pi's auto-discovery skips it (only index.ts in subdirs is loaded).
