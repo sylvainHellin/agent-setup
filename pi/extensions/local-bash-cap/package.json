@@ -1,0 +1,15 @@
+{
+  "name": "pi-extension-local-bash-cap",
+  "private": true,
+  "type": "module",
+  "description": "Caps bash results at 8 KB (head and tail around a one-line notice) when the session's model runs locally through oMLX.",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec tests/*.test.ts",
+    "typecheck": "tsc -p ."
+  }
+}

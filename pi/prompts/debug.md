@@ -24,7 +24,7 @@ You are tasked with helping debug issues during manual testing or implementation
 
 ### Step 2: Investigate
 
-Use bash (`rg`, `fd`, `git`) for parallel investigation, or dispatch a `scout` through `Agent` for a wide search:
+Use bash (`rg`, `fd`, `git`) for parallel investigation, or start a `scout` (`agent run scout "<question>"`) for a wide search:
 
 - Check logs: `find . -name "*.log" -mtime -1 2>/dev/null | head -10`
 - Check application state (database, config, cache, env)

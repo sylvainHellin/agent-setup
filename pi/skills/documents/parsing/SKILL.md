@@ -7,11 +7,7 @@ Cloud engine keys (`mistral`, `gemini`) live in `~/.config/doc/config.json`, wri
 `doc --help` and the repo `README.md` are the source of truth for commands, flags, the engine table, and the routing pipeline.
 Read them rather than guessing.
 
-## Commands
-
-- `doc parse <file>`: full pipeline: Office and born-digital PDFs parsed locally, scanned pages and images routed to OCR.
-- `doc ocr <file> [--engine ...]`: force the OCR path over a file or image.
-- `doc inspect <file.pdf>`: pdf-inspector classification report (page type, `pages_needing_ocr`).
+`doc parse <file>` parses Office files and born-digital PDFs locally and routes scanned pages and images to OCR; `doc --help` lists the other subcommands.
 
 ## Engine choice
 

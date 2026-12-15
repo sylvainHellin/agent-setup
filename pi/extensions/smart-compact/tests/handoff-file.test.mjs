@@ -62,7 +62,7 @@ describe("durable handoff file", () => {
   });
 
   it("does not overwrite a handoff from a concurrent process with the same compaction id", async () => {
-    // Concurrent pi-subagents children share the cwd, and the compaction id is
+    // Concurrent pi sessions can share the cwd, and the compaction id is
     // a per-process counter, so two children in the same second both build
     // `...-smart-compact-1-...`. The second write must land under a pid-suffixed
     // name, and a third identical write must warn rather than overwrite.

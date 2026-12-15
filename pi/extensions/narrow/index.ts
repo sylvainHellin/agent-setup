@@ -31,7 +31,8 @@ class CompactView implements Component {
 	) {}
 
 	render(width: number): string[] {
-		const lines = this.inner.render(width);
+		// pi-tui hands back a readonly array; the copy keeps cutLines' mutable signature.
+		const lines = [...this.inner.render(width)];
 		if (!narrowNow() || this.expanded) return lines;
 		if (this.mode === "call") return cutLines(lines, CALL_LINES, width, truncate);
 		if (this.isError) return cutLines(lines, ERROR_LINES, width, truncate);

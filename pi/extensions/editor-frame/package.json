@@ -1,0 +1,14 @@
+{
+  "name": "pi-extension-editor-frame",
+  "private": true,
+  "type": "module",
+  "description": "Rounded frame around the prompt editor, with the vim mode as a quiet word in its bottom border.",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec tests/*.test.ts"
+  }
+}

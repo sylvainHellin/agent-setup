@@ -31,7 +31,8 @@ The first two siblings carry the launchpad shape for that surface plus three mod
    Confirm the mode with the user in one line before proceeding.
 2. Default to discuss first.
    Collect answers, draft, show the draft with a line count and what you intentionally dropped, then write.
-3. Skills load from the folders listed in the `skills` array of `settings.json` (plus `~/.pi/agent/skills/` and `~/.agents/skills/`).
+3. Skills live in `~/.agents/skills/<parent>/`, the harness-agnostic folder pi reads by default (other skill folders: `~/.pi/agent/skills/` and the `skills` array of `settings.json`).
    Top-level skills route to parts in subfolders; pi stops discovery at the first `SKILL.md`, so a part's file is never listed on its own and carries no frontmatter.
    Where a new skill goes, when a part is promoted, and the context budget to measure before and after any change: `../strategy.md`.
    Edits are live after `/reload`.
+   Cite `~/.agents/skills/<parent>/...` when pointing an agent at a skill file, since that path resolves in every harness that reads the folder; if the folder links into a dotfiles repo, edit and commit there.

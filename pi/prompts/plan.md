@@ -22,16 +22,17 @@ handful at most, and settle everything else yourself. Open the plan with the sou
 you relied on and the assumptions you made, one line each, so I can spot a gap.
 
 The `web` CLI (`web search`, `web fetch`, `web answer`) handles direct lookups:
-single-page docs, API references, quick fact-checks. The `Agent` tool is
-available for genuinely heavy multi-source research (`subagent_type: researcher`); do not
+single-page docs, API references, quick fact-checks. A `researcher` subagent
+(`agent run researcher "<task>"`) is for genuinely heavy multi-source research; do not
 dispatch an agent for what a single `web search` answers.
 
 Once aligned (or if the task is straightforward), deliver the plan. If it is short,
 answer directly in the response. If it is long, or I will want to comment on it, build
 it as an HTML report page (`tidemark` skill): `tidemark new <dir>/<YYYY-MM-DD>_plan-<slug>.html`
 in the folder where the repo keeps what I review (AGENTS.md), or any path I name,
-write the plan into the page with the questions as question cards, run
-`tidemark open` and tell me the path. The plan should be tight (no
+write the plan into the page with the questions as question cards, and
+give me its path, or its link (`tidemark url`) when a Tidemark server publishes the folder.
+The plan should be tight (no
 filler, repetition, or verbose explanation): a short overview of the architecture (what
 changes, where, and why), plus system design, interfaces, and the architectural
 decisions taken. No need to go deep into implementation details.

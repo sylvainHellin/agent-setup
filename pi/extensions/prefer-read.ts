@@ -53,6 +53,8 @@ export function hasFileRead(command: string): boolean {
 export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event) => {
 		if (event.toolName !== "bash") return undefined;
+		// The bash mode (./bash-mode) reads text through bash (cat, sed -n, head) and keeps read for images and long files.
+		if ((globalThis as { __bashMode?: { enabled?: boolean } }).__bashMode?.enabled) return undefined;
 		const command = event.input.command as string;
 		if (!command || !hasFileRead(command)) return undefined;
 		return { block: true, reason: REASON };

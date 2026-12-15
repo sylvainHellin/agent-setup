@@ -1,0 +1,289 @@
+#!/usr/bin/env node
+// edt, wr: pi's edit and write tools as CLIs, for pi's bash mode (../index.ts), whose only tools are bash
+// and read. wr is a symlink to this file; the name it runs under picks the tool.
+// Behaviour follows pi's tool sources (dist/core/tools/{edit,edit-diff,write}.js in
+// @earendil-works/pi-coding-agent); text goes in on stdin, so no shell quoting touches it.
+//   edt <path> < blocks          exact unique replacements, given as SEARCH/REPLACE blocks; prints a diff
+//   wr <path> < content          creates or overwrites the file, parent directories included
+'use strict'
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+// The name it runs under decides, whatever the environment holds.
+const tool = path.basename(process.argv[1])
+const args = process.argv.slice(2)
+
+const USAGE = {
+	edt: `usage: edt <path> <<'EOF'
+<<<<<<< SEARCH
+exact old text, unique in the file
+=======
+new text
+>>>>>>> REPLACE
+EOF
+(several blocks allowed; each is matched against the original file; when the old or new text holds a
+\`=======\` line, tag all three markers of the block: <<<<<<< SEARCH x7, ======= x7, >>>>>>> REPLACE x7)`,
+	wr: "usage: wr <path> <<'EOF'\n<content>\nEOF",
+}
+
+function fail(message) {
+	process.stderr.write(`${message}\n`)
+	process.exit(1)
+}
+
+/** pi's resolveToCwd: `~` expansion, a leading `@` dropped, relative to the cwd. */
+function resolve(p) {
+	let file = p.replace(/^@/, '').replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+	if (file === '~') file = os.homedir()
+	else if (file.startsWith('~/')) file = path.join(os.homedir(), file.slice(2))
+	return path.resolve(file)
+}
+
+const readStdin = () => {
+	if (process.stdin.isTTY) fail(USAGE[tool])
+	return fs.readFileSync(0, 'utf-8')
+}
+
+/**
+ * SEARCH/REPLACE blocks from stdin. A block may carry a tag of the caller's choice on all three markers
+ * (`<<<<<<< SEARCH t`, `======= t`, `>>>>>>> REPLACE t`); a block with more or fewer than one separator
+ * line is refused, so a `=======` line in the old or new text can never split a block in the wrong place.
+ */
+function parseBlocks(input) {
+	const lines = input.replace(/\r\n/g, '\n').split('\n')
+	const edits = []
+	let block = null
+	for (const line of lines) {
+		const marker = line.trimEnd()
+		if (!block) {
+			const open = marker.match(/^<<<<<<< SEARCH(?: (\S+))?$/)
+			if (open) {
+				const t = open[1] ? ` ${open[1]}` : ''
+				block = { sep: `=======${t}`, end: `>>>>>>> REPLACE${t}`, lines: [], seps: [] }
+			} else if (marker !== '') fail(`edt: text outside a block: ${JSON.stringify(line)}\n${USAGE.edt}`)
+		} else if (marker === block.end) {
+			if (block.seps.length !== 1) {
+				fail(`edt: a block needs exactly one \`${block.sep}\` line, found ${block.seps.length}. When the old or new text holds such a line, tag the block: \`<<<<<<< SEARCH x7\`, \`======= x7\`, \`>>>>>>> REPLACE x7\`.`)
+			}
+			const at = block.seps[0]
+			edits.push({ oldText: block.lines.slice(0, at).join('\n'), newText: block.lines.slice(at).join('\n') })
+			block = null
+		} else if (marker === block.sep) block.seps.push(block.lines.length)
+		else block.lines.push(line)
+	}
+	if (block) fail(`edt: unterminated block (missing \`${block.end}\`)\n${USAGE.edt}`)
+	if (edits.length === 0) fail(`edt: no SEARCH/REPLACE block on stdin\n${USAGE.edt}`)
+	return edits
+}
+
+/** pi's normalizeForFuzzyMatch for one grapheme cluster: NFKC, smart quotes, Unicode dashes and spaces. */
+const fold = (cluster) =>
+	cluster
+		.normalize('NFKC')
+		.replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+		.replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+		.replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, '-')
+		.replace(/[\u00A0\u2002-\u200A\u202F\u205F\u3000]/g, ' ')
+
+/**
+ * The text a search runs against, with each of its code units mapped back to the original span it came
+ * from: CRLF folds to `\n`; `fuzzy` also folds each grapheme cluster as a whole (so `e` + combining accent
+ * meets `é`) and drops trailing whitespace per line. `first` and `last` mark the units that open and close
+ * the folded output of one source piece, so a match can be held to whole pieces: `f` never matches half
+ * of the ligature `ﬁ`. A match therefore replaces exactly the original bytes it covers, and every other
+ * byte stays.
+ */
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+function view(text, fuzzy) {
+	const out = []
+	const starts = []
+	const ends = []
+	const first = []
+	const last = []
+	let lineStart = 0
+	const push = (unit, start, end, isFirst, isLast) => {
+		out.push(unit), starts.push(start), ends.push(end), first.push(isFirst), last.push(isLast)
+	}
+	const trim = () => {
+		while (out.length > lineStart && /\s/.test(out.at(-1))) out.pop(), starts.pop(), ends.pop(), first.pop(), last.pop()
+	}
+	// Exact views split by code point, fuzzy ones by grapheme cluster; CRLF is one cluster either way.
+	const pieces = fuzzy
+		? Array.from(segmenter.segment(text), (s) => [s.index, s.segment])
+		: Array.from(text.matchAll(/\r\n|[^]/gu), (m) => [m.index, m[0]])
+	for (const [i, piece] of pieces) {
+		if (piece === '\n' || piece === '\r\n') {
+			if (fuzzy) trim()
+			push('\n', i, i + piece.length, true, true)
+			lineStart = out.length
+			continue
+		}
+		const units = (fuzzy ? fold(piece) : piece).split('')
+		units.forEach((unit, k) => push(unit, i, i + piece.length, k === 0, k === units.length - 1))
+	}
+	if (fuzzy) trim()
+	return { text: out.join(''), starts, ends, first, last }
+}
+
+/**
+ * Every start of `needle` in the view `v`, overlapping ones included (`aaa` occurs twice in `aaaa`),
+ * that begins and ends on whole source pieces; a hit splitting a piece's folded output is no hit.
+ */
+function occurrences(v, needle) {
+	const at = []
+	for (let i = v.text.indexOf(needle); i !== -1; i = v.text.indexOf(needle, i + 1)) {
+		if (v.first[i] && v.last[i + needle.length - 1]) at.push(i)
+	}
+	return at
+}
+
+function edt() {
+	if (args.length !== 1) fail(USAGE.edt)
+	const p = args[0]
+	const file = resolve(p)
+	try {
+		fs.accessSync(file, fs.constants.R_OK | fs.constants.W_OK)
+	} catch (error) {
+		fail(`Could not edit file: ${p}. Error code: ${error.code}.`)
+	}
+	const edits = parseBlocks(readStdin())
+	const raw = fs.readFileSync(file, 'utf-8')
+	const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : ''
+	const content = raw.slice(bom.length)
+	const firstNewline = content.indexOf('\n')
+	const fileEol = firstNewline > 0 && content[firstNewline - 1] === '\r' ? '\r\n' : '\n'
+	const many = edits.length > 1
+	const which = (i) => (many ? `edits[${i}]` : 'the text')
+	const views = { exact: view(content, false) }
+	const matched = edits.map((e, i) => {
+		if (e.oldText.length === 0) fail(`${many ? `edits[${i}].` : ''}oldText must not be empty in ${p}.`)
+		let v = views.exact
+		let needle = e.oldText
+		let hits = occurrences(v, needle)
+		if (hits.length === 0) {
+			v = views.fuzzy ??= view(content, true)
+			needle = view(e.oldText, true).text
+			hits = needle ? occurrences(v, needle) : []
+		}
+		if (hits.length === 0) {
+			fail(many ? `Could not find edits[${i}] in ${p}. The oldText must match exactly including all whitespace and newlines.` : `Could not find the exact text in ${p}. The old text must match exactly including all whitespace and newlines.`)
+		}
+		if (hits.length > 1) fail(`Found ${hits.length} occurrences of ${which(i)} in ${p}. ${many ? 'Each oldText' : 'The text'} must be unique. Please provide more context to make it unique.`)
+		const start = v.starts[hits[0]]
+		const end = v.ends[hits[0] + needle.length - 1]
+		// New lines take the ending of the line the match starts on, so a mixed file keeps each line's own.
+		const nl = content.indexOf('\n', start)
+		const eol = nl === -1 ? fileEol : nl > 0 && content[nl - 1] === '\r' ? '\r\n' : '\n'
+		return { i, start, end, newText: e.newText.replace(/\n/g, eol) }
+	})
+	const sorted = [...matched].sort((a, b) => a.start - b.start)
+	for (let k = 1; k < sorted.length; k++) {
+		if (sorted[k - 1].end > sorted[k].start) fail(`edits[${sorted[k - 1].i}] and edits[${sorted[k].i}] overlap in ${p}. Merge them into one edit or target disjoint regions.`)
+	}
+	let result = content
+	for (const m of sorted.reverse()) result = result.slice(0, m.start) + m.newText + result.slice(m.end)
+	if (result === content) fail(`No changes made to ${p}. The replacement${many ? 's' : ''} produced identical content.`)
+	// The diff comes first: once the file is written, nothing may fail.
+	const shown = diff(p, content.replace(/\r\n/g, '\n'), result.replace(/\r\n/g, '\n'))
+	atomicWrite(file, bom + result)
+	process.stdout.write(`Successfully replaced ${edits.length} block(s) in ${p}.\n${shown}`)
+}
+
+/** A unified diff from the system `diff`, with the path as both labels; without a temp folder, a note instead. */
+function diff(label, before, after) {
+	let dir
+	try {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'edt-'))
+		fs.writeFileSync(path.join(dir, 'a'), before)
+		fs.writeFileSync(path.join(dir, 'b'), after)
+		const r = spawnSync('diff', ['-U3', '--label', `a/${label}`, '--label', `b/${label}`, path.join(dir, 'a'), path.join(dir, 'b')], { encoding: 'utf-8' })
+		return r.stdout || ''
+	} catch (error) {
+		return `(no diff: ${error.message})\n`
+	} finally {
+		if (dir) fs.rmSync(dir, { recursive: true, force: true })
+	}
+}
+
+/**
+ * Writes a sibling temp file and renames it over the target, so a failed write (full disk, `ulimit -f`)
+ * leaves the original whole. A symlink stays a symlink, a dangling one gets its target created; an
+ * existing file keeps its mode. The temp file has a random name and is created exclusively, so a file
+ * already there is never overwritten or removed.
+ */
+function atomicWrite(file, data) {
+	const target = linkTarget(file)
+	let mode
+	try {
+		mode = fs.statSync(target).mode & 0o7777
+	} catch {}
+	let tmp
+	let fd
+	try {
+		for (let tries = 0; fd === undefined; tries++) {
+			tmp = path.join(path.dirname(target), `.${path.basename(target)}.${crypto.randomBytes(6).toString('hex')}.edt-tmp`)
+			try {
+				fd = fs.openSync(tmp, 'wx', mode ?? 0o666)
+			} catch (error) {
+				if (error.code !== 'EEXIST' || tries >= 9) throw error
+			}
+		}
+		fs.writeFileSync(fd, data)
+		if (mode !== undefined) fs.fchmodSync(fd, mode)
+		fs.closeSync(fd)
+		fd = null
+		fs.renameSync(tmp, target)
+	} catch (error) {
+		if (fd !== undefined) {
+			if (fd !== null) fs.closeSync(fd)
+			fs.rmSync(tmp, { force: true })
+		}
+		fail(`Could not write ${file}: ${error.message}`)
+	}
+}
+
+/** The path a write to `file` lands on: an existing file's real path, or the end of a dangling link chain. */
+function linkTarget(file) {
+	let target = file
+	for (let hops = 0; hops < 40; hops++) {
+		try {
+			return fs.realpathSync(target)
+		} catch {}
+		let link
+		try {
+			link = fs.readlinkSync(target)
+		} catch {
+			return target
+		}
+		let dir = path.dirname(target)
+		try {
+			dir = fs.realpathSync(dir)
+		} catch {}
+		target = path.resolve(dir, link)
+	}
+	fail(`Could not write ${file}: too many levels of symbolic links`)
+}
+
+function wr() {
+	if (args.length !== 1) fail(USAGE.wr)
+	const p = args[0]
+	const file = resolve(p)
+	const content = readStdin()
+	fs.mkdirSync(path.dirname(file), { recursive: true })
+	fs.mkdirSync(path.dirname(linkTarget(file)), { recursive: true })
+	atomicWrite(file, content)
+	process.stdout.write(`Successfully wrote ${Buffer.byteLength(content, 'utf-8')} bytes to ${p}\n`)
+}
+
+// Past `ulimit -f` a write would kill the process and leave its temp file; ignored, it fails with EFBIG instead.
+process.on('SIGXFSZ', () => {})
+const tools = { edt, wr }
+if (!tools[tool]) fail(`run as edt or wr, not ${tool}`)
+if (args[0] === '-h' || args[0] === '--help') {
+	process.stdout.write(`${USAGE[tool]}\n`)
+	process.exit(0)
+}
+tools[tool]()

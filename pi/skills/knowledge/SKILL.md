@@ -1,6 +1,6 @@
 ---
 name: knowledge
-description: "Load before any search, read or write in the Obsidian vault, whenever a project, person, org, paper, concept or meeting is mentioned, and for Zotero: papers, citations, DOIs, BibTeX, collections (zot CLI)."
+description: "Load for the Obsidian vault, whenever a project, person, org, paper, concept or meeting is mentioned, for Zotero (papers, citations, DOIs, BibTeX, collections, zot CLI), and when the user wants to learn something: explain, teach me, how does X work."
 ---
 # Knowledge
 
@@ -27,11 +27,14 @@ From a non-vault directory, expand the path yourself rather than passing a bare 
 
 ### Search tools
 
-A vault is plain Markdown and usually small: `rg` across all of it costs milliseconds, so no index and no running app are needed.
+A vault is plain Markdown: `rg` across all of it costs milliseconds and needs no running app.
 The official `obsidian` CLI only remote-controls the desktop app, which does not exist on a headless machine; never make a lookup depend on it.
 
-When keyword search fails, escalate to `qmd` (https://github.com/tobi/qmd), a local hybrid index over Markdown, if it is installed.
-`qmd search "<words>"` ranks by keywords in a fraction of a second, and `qmd vsearch "<sentence>"` retrieves by meaning, across languages, which is what finds the note whose wording you cannot guess.
+`qmd` (https://github.com/tobi/qmd) is a local hybrid index over Markdown; the steps below that use it apply when it is installed, with the vault as a collection (`<collection>` below).
+Start with `rg` or `fd` when you know a name, an ID or a rare word the note contains.
+When you know only the topic, or `rg` lists more than about ten files, run `qmd search "<1 to 3 distinctive words>" -c <collection>` (a fraction of a second) on the first try: it ranks by relevance but returns nothing unless every word matches, so send keywords, never a sentence.
+When the top hits do not plainly hold the answer, search by meaning without waiting to be sure: `qmd query $'lex: <2 to 4 keywords>\nvec: <one sentence of what you look for>' -c <collection> --no-rerank -n 10` (a few seconds) finds notes whose wording you cannot guess, across languages.
+Write both lines yourself: never `qmd vsearch` or a one-line `qmd query "<sentence>"`, which make a local model rewrite the query and take far longer for fewer hits, and keep `--no-rerank`, since the reranker multiplies the time for about the same hits.
 The index is a snapshot, so a hit is a pointer: read the file before quoting it.
 
 - `fd -e md -F '<Name>.md' <your vault>`: direct filename hit (fastest); drop `-F` for a regex over titles.
@@ -52,7 +55,7 @@ Try the most specific note first; fall back to content search only on miss. Foll
 ### Before any write
 
 1. Read the vault's `AGENTS.md` and its structure note (folders, type vocabulary, naming).
-2. Search before creating. Run the `fd` filename hit and the alias check above on the candidate name and its abbreviations and language variants.
+2. Search before creating: duplicates fragment the graph. Run the `fd` filename hit and the alias check above on the candidate name and its abbreviations and language variants.
 3. Consolidate first. If an existing note covers the topic, append or extend it, never create a parallel note.
 
 ### Every note
@@ -69,6 +72,7 @@ The vault is a curated knowledge graph, not a dumping ground.
 - Fix on touch, without asking. When a note you read for a task is stale or contradicted by current reality, correct it in the same pass, even when the staleness predates your task, and report the fix in one line afterwards. The same applies to renames that follow from the fix, including updating the inbound wikilinks and leaving the old name as an alias.
 
 Default for new notes: discuss first, write at the end. Small updates to existing notes (~1-2 lines) are persisted directly, always with a one-line mention.
+A research answer the user may build on later (hardware or purchase options, a home setup, an idea for a project) adds two to five lines to the matching existing note in the same turn, else to today's daily note, and the reply names the note; otherwise the user has to ask for it when the session closes.
 
 Per-type refinements of that rule:
 

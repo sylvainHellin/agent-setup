@@ -16,6 +16,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { isAgentChild } from "./agent-child.ts";
 
 const PI_GROUP = "pi-coding-agent";
 
@@ -65,9 +66,8 @@ function sendBell(): void {
 const MODE_KEY = "__piNotifyMode";
 
 // Once a TUI session has claimed the process, later non-TUI sessions leave the
-// mode alone: in-process pi-subagents sessions start in "print" mode and used to
-// overwrite it, which silenced the root session's bell after the first
-// background agent.
+// mode alone: an in-process session started in "print" mode would otherwise
+// overwrite it and silence the root session's bell.
 export function setNotifyMode(mode: string): void {
 	const g = globalThis as Record<string, unknown>;
 	if (g[MODE_KEY] === "tui" && mode !== "tui") return;
@@ -109,6 +109,18 @@ export function notify(title: string, body: string): void {
 	} else {
 		notifyOSC777(title, body);
 	}
+}
+
+/**
+ * The end-of-turn notification. Silent in a child started by the `agent` CLI:
+ * its lead gets the report, and an interactive child's every turn would
+ * otherwise ring as if the user's own session were waiting. A child waiting on
+ * input mid-turn (a guardrail confirmation) still notifies through
+ * `notifyInputNeeded`, since only the user can answer it.
+ */
+export function notifyAgentFinished(): void {
+	if (isAgentChild()) return;
+	notify("Pi", "Agent finished");
 }
 
 /**

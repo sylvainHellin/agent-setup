@@ -20,6 +20,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { oomFirst } from "../shared/oom-first.ts";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -113,7 +114,9 @@ class Kernel {
     const args = ["run", "--quiet", "--no-project", "--python", PYTHON_VERSION];
     for (const lib of LIBRARIES) args.push("--with", lib);
     args.push("python", BRIDGE);
-    this.proc = spawn("uv", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    // The kernel goes before pi when its memory scope runs full (shared/oom-first.ts); exec keeps the pid.
+    const [cmd, argv] = oomFirst("uv", args);
+    this.proc = spawn(cmd, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
 
     this.proc.stderr!.on("data", (chunk: Buffer) => {
       this.stderrTail = (this.stderrTail + chunk.toString()).slice(-4000);

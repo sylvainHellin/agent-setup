@@ -18,7 +18,7 @@ Give the agent its own Plane user and token if you want its writes attributed to
 | Change anything, closing included | `plane issue update PROJ-12 --state done`, `plane issue update PROJ-12 --label waiting`, `plane issue update PROJ-12 --desc-file /tmp/desc.md` |
 | Assign or hand off a ticket | `plane issue update PROJ-12 --assignee <first name>` (or `--assignee none` to clear) |
 | Leave a note on a ticket, or read the notes back | `plane issue comment PROJ-12 "text"`, a long one from a file with `plane issue comment PROJ-12 --file /tmp/comment.md`, `plane issue comments PROJ-12` |
-| Put files on a ticket, or see what is there | `plane issue attach PROJ-12 <file> [<file> ...]`, `plane issue attachments PROJ-12` |
+| Put files on a ticket, see what is there, or fetch it | `plane issue attach PROJ-12 <file> [<file> ...]`, `plane issue attachments PROJ-12`, `plane issue download PROJ-12 <id or name> [-o PATH]` or `--all [-o DIR]` (no overwrite without `--force`) |
 | Read the live structure | `plane project list`, `plane module list PROJ`, `plane state list PROJ`, `plane label list PROJ` |
 
 `--json` is global and prints compact resolved JSON (names, no UUIDs, `identifier`, `state`, `modules`, `due`, ...), so `plane issue get PROJ-12 --json | jq -r .name` works on every command; `--raw` prints the raw API body.

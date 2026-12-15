@@ -15,9 +15,9 @@ New concept notes (and major expansions) are collaborative. Default flow:
 1. Check the vault. Search for existing notes on the topic and related concepts with the `fd`, `rg` backlink and alias-check recipes in `SKILL.md`. If a note already covers the territory, append or extend it instead of creating a parallel one.
 2. Research. Use subagents (`researcher`) to gather accurate technical information. Verify claims, gather sources. Do not rely solely on training knowledge.
 3. Teach with the `tutor` skill: lesson page, recall questions, round trip. This step is non-optional: it's how the user learns what entered the vault.
-4. Persist at the end. Once understanding is reached, propose what to save. Draft the note and write it. Mention in one line what was captured and where.
+4. Persist at the end. Once understanding is reached, propose what to save. Draft the note and write it.
 
-For small additions to existing concept notes (a new section, a correction, a link): auto-append and mention what was added.
+For small additions to existing concept notes (a new section, a correction, a link): auto-append.
 
 ## Quality standard
 

@@ -16,7 +16,7 @@ import { FRONTIER_ENTRY } from "../src/thinking.ts";
 import type { BranchEntry } from "../src/transform.ts";
 
 const SESSION = "/nonexistent/2026-11-21T11-13-30-073Z_01a1e2a0-8fd9-773a-b68d-1dbf09aa4cce.jsonl";
-const SUBAGENT_PROMPT = "You are a coding agent.\n<sub_agent_context>\nYou are operating as a sub-agent invoked to handle a specific task.\n</sub_agent_context>";
+const CHILD_PROMPT = "You are a coding agent.\n<agent_cli_context>\nYou are the subagent scout-1 (role scout), started by the `agent` CLI.\n</agent_cli_context>";
 
 type Block = Record<string, unknown>;
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -83,8 +83,9 @@ function setup() {
 		for (const h of handlers.get(name) ?? []) out = (await h(event, ctx)) ?? out;
 		return out as { entries?: { type: string; customType?: string; details?: Record<string, unknown> }[] } | undefined;
 	};
-	const ctx = (entries: BranchEntry[], tokens: number, systemPrompt = "You are a coding agent.") => ({
+	const ctx = (entries: BranchEntry[], tokens: number, systemPrompt = "You are a coding agent.", model?: { provider: string; contextWindow: number }) => ({
 		hasUI: false,
+		model,
 		cwd: tmpdir(),
 		ui: { notify() {} },
 		getContextUsage: () => ({ tokens, contextWindow: 200_000 }),
@@ -118,17 +119,20 @@ function setup() {
 }
 
 let logDir: string;
-let previous: { log?: string; auto?: string };
+let previous: { log?: string; auto?: string; parent?: string };
 beforeEach(() => {
 	logDir = mkdtempSync(join(tmpdir(), "auto-prune-log-"));
-	previous = { log: process.env.PI_AUTO_PRUNE_LOG, auto: process.env.PI_AUTO_PRUNE };
+	previous = { log: process.env.PI_AUTO_PRUNE_LOG, auto: process.env.PI_AUTO_PRUNE, parent: process.env.AGENT_PARENT };
 	process.env.PI_AUTO_PRUNE_LOG = join(logDir, "auto-prune.log.jsonl");
 	delete process.env.PI_AUTO_PRUNE;
+	// The suite itself may run inside an `agent run` child.
+	delete process.env.AGENT_PARENT;
 });
 afterEach(() => {
 	for (const [k, v] of [
 		["PI_AUTO_PRUNE_LOG", previous.log],
 		["PI_AUTO_PRUNE", previous.auto],
+		["AGENT_PARENT", previous.parent],
 	] as const) {
 		if (v === undefined) delete process.env[k];
 		else process.env[k] = v;
@@ -177,6 +181,21 @@ describe("automatic prune on turn_end", () => {
 		const c = m.ctx(entries, 110_000);
 		await m.replied(c);
 		assert.equal((await m.fire("turn_end", m.turnEnd(entries), c))?.entries, undefined);
+	});
+
+	it("prunes a local oMLX session from 80k, and leaves another provider alone at the same size", async () => {
+		const entries = session([text("Committing the parser fix."), bash("k", "git commit -am 'parser: fix dates'")]);
+		const local = setup();
+		const lc = local.ctx(entries, 90_000, undefined, { provider: "omlx", contextWindow: 131_072 });
+		await local.replied(lc);
+		const out = await local.fire("turn_end", local.turnEnd(entries), lc);
+		assert.equal(out?.entries?.at(-1)?.details?.auto, "seam");
+		assert.equal(logLines()[0].tokensBefore, 90_000);
+
+		const cloud = setup();
+		const cc = cloud.ctx(entries, 90_000, undefined, { provider: "anthropic", contextWindow: 200_000 });
+		await cloud.replied(cc);
+		assert.equal((await cloud.fire("turn_end", cloud.turnEnd(entries), cc))?.entries, undefined);
 	});
 
 	it("waits after a read-only step on a warm cache", async () => {
@@ -245,10 +264,11 @@ describe("automatic prune on turn_end", () => {
 });
 
 describe("automatic prune in a subagent", () => {
-	it("prunes in place mid-run and logs the session as a subagent", async () => {
+	it("prunes an agent CLI child in place mid-run and logs it as a subagent", async () => {
+		process.env.AGENT_PARENT = "01a2711c-eb04";
 		const m = setup();
 		const entries = session([bash("k", "pnpm test")]);
-		const c = m.ctx(entries, 140_000, SUBAGENT_PROMPT);
+		const c = m.ctx(entries, 140_000, CHILD_PROMPT);
 		await m.replied(c);
 		const out = await m.fire("turn_end", m.turnEnd(entries), c);
 		assert.equal(out?.entries?.at(-1)?.details?.auto, "seam");
@@ -256,21 +276,22 @@ describe("automatic prune in a subagent", () => {
 		assert.deepEqual(m.replacement, [], "the prune never replaces the session");
 	});
 
-	it("recognises a replace-mode subagent by its active_agent tag", async () => {
-		const m = setup();
-		const entries = session([bash("k", "pnpm test")]);
-		const c = m.ctx(entries, 140_000, '<active_agent name="reviewer"/>\n\nYou are a code reviewer.');
-		await m.replied(c);
-		await m.fire("turn_end", m.turnEnd(entries), c);
-		assert.equal(logLines()[0].agent, "subagent");
-	});
-
-	it("leaves the final answer of a subagent alone", async () => {
+	it("leaves the final answer of an agent CLI child alone", async () => {
+		process.env.AGENT_PARENT = "01a2711c-eb04";
 		const m = setup();
 		const entries = session([text("Done. Report follows.")]);
-		const c = m.ctx(entries, 170_000, SUBAGENT_PROMPT);
+		const c = m.ctx(entries, 170_000, CHILD_PROMPT);
 		await m.replied(c);
 		assert.equal((await m.fire("turn_end", m.turnEnd(entries), c))?.entries, undefined);
+	});
+
+	it("takes a session without AGENT_PARENT for a main one, whatever its prompt says about subagents", async () => {
+		const m = setup();
+		const entries = session([text("Done. Report follows.")]);
+		const c = m.ctx(entries, 170_000, '<active_agent name="reviewer"/>\n<sub_agent_context>\nYou are operating as a sub-agent.');
+		await m.replied(c);
+		await m.fire("turn_end", m.turnEnd(entries), c);
+		assert.equal(logLines()[0]?.agent, "main");
 	});
 });
 

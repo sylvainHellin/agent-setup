@@ -470,7 +470,7 @@ export async function showMarkdownReview(
 				render(width: number): string[] {
 					const termHeight = process.stdout.rows || 40;
 					if (!allLines || width !== lastWidth) {
-						allLines = md.render(width - 4);
+						allLines = [...md.render(width - 4)];
 						codeBlocks = mapCodeBlocks(allLines, content, width - 4, 2, mdTheme);
 						lastWidth = width;
 						if (cursorLine >= allLines.length) cursorLine = Math.max(0, allLines.length - 1);

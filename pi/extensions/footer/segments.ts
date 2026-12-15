@@ -77,12 +77,6 @@ export function formatTokens(n: number): string {
 	return `${Math.round(n / 1_000_000)}M`;
 }
 
-/** Whole percent, with "<1%" so an almost empty window never reads as 0. */
-export function formatPercent(p: number): string {
-	if (p > 0 && p < 1) return "<1%";
-	return `${Math.round(p)}%`;
-}
-
 function label(ctx: SegmentContext, text: string): string {
 	return fg(ctx.theme, "label", text);
 }
@@ -155,15 +149,13 @@ registerSegment("thinking", (ctx) => {
 });
 
 registerSegment("context", (ctx) => {
-	// A figure rather than a bar: the percentage is what decides when to
-	// compact, and the 18-cell bar took a fifth of the row to say the same.
+	// The tokens in the context, with no percentage and no window size: quality
+	// degrades past ~100k whether the window is 200k or 1M, so the absolute
+	// figure is what decides when to compact, and its colour says how close.
 	if (ctx.contextWindow <= 0) return hidden;
-	// Coloured on absolute tokens, not on the percentage: quality degrades past
-	// ~100k whether the window is 200k or 1M, so 11% of 1M can already be orange.
-	const tokens = (ctx.contextPercent / 100) * ctx.contextWindow;
+	const tokens = Math.round((ctx.contextPercent / 100) * ctx.contextWindow);
 	const color = loadColor(tokens, CONTEXT_WARN_AT, CONTEXT_CRITICAL_ABOVE);
-	const pct = value(ctx, color, formatPercent(ctx.contextPercent));
-	return { content: `${pct} ${label(ctx, `of ${formatTokens(ctx.contextWindow)}`)}`, visible: true };
+	return { content: value(ctx, color, formatTokens(tokens)), visible: true };
 });
 
 /** Session token totals. Not in the default layout; kept for an opt-in row. */
@@ -175,6 +167,7 @@ registerSegment("tokens", (ctx) => {
 	return { content, visible: true };
 });
 
+/** Session cost. Not in the default layout; kept for an opt-in row. */
 registerSegment("cost", (ctx) => {
 	if (ctx.isLocalModel) return { content: label(ctx, "local"), visible: true };
 	return { content: value(ctx, "value", `$${ctx.usage.cost.toFixed(2)}`), visible: true };

@@ -14,7 +14,6 @@ The skills in `pi/skills/` name the ones they call.
 | [mailypoppins](https://github.com/sylvainHellin/mailypoppins) | `mp` | Mail client with a CLI, a terminal UI and a macOS app, where every draft is a Markdown file the user and the agent edit together. |
 | [tts-cli](https://github.com/sylvainHellin/tts-cli) | `tts` | Text to speech: a thin wrapper around the MiniMax API, with optional local CPU backends (Kokoro, StyleTTS2, Chatterbox). |
 | [textfold](https://github.com/sylvainHellin/textfold) | `textfold` | Fork of TextFold (chenxiachan/textfold), which folds any text from a one-screen map down to every word. |
-| [agent-cli](https://github.com/sylvainHellin/agent-cli) | `agent` | Spawns, steers and resumes background pi subagents from the shell. |
 | [Tidemark](https://github.com/sylvainHellin/tidemark) | `tidemark` | HTML report pages and lessons the reader comments on in the browser: the page template, the CLI, a server with a library app, and the `tidemark` and `tutor` skills. |
 | [tex-fig](https://github.com/sylvainHellin/tex-fig) | | LaTeX/TikZ package that gives every figure in papers and slides one consistent look (`documents` skill). |
 | [helix-anywhere](https://github.com/sylvainHellin/helix-anywhere) | | Edit the selected text of any macOS application in the Helix editor and paste it back. |
@@ -28,10 +27,8 @@ Not public yet:
 | Tool | What it is for |
 |---|---|
 | [pi](https://github.com/earendil-works/pi) | The coding agent harness everything here plugs into: extensions, skills, prompts, subagent definitions. |
-| [@tintinweb/pi-subagents](https://www.npmjs.com/package/@tintinweb/pi-subagents) | pi package that adds the `Agent` tool and runs the subagents defined in `pi/agents/`. |
 | [pi-vim](https://github.com/lajarre/pi-vim) | pi package that gives the prompt editor a vim mode. |
-| [Herdr](https://herdr.dev) | Desktop app for terminals and coding agents; pi reports its working, blocked and done state to it, and its phone app follows the same sessions. |
-| [herdr-core](https://herdr.dev/core/) | `hc`, the terminal runtime under the Herdr app: long-running jobs run in its terminals, which stay alive when the window or the session closes. |
+| [Rex](https://www.superlogical.com/rex/) | Terminal app (macOS and iOS clients, a server for Linux, FreeBSD and Windows) with a CLI: the `agent` command opens each subagent in a background Rex tab, and long-running jobs run as blocks of the Rex session `agents`, which outlive the call that started them. |
 | [Neovim](https://neovim.io) | Editor for code, notes, drafts and plan review. |
 | [Ghostty](https://ghostty.org) | Terminal emulator. |
 
@@ -66,21 +63,35 @@ Not public yet:
 | [Zotero](https://www.zotero.org) with [Better BibTeX](https://retorque.re/zotero-better-bibtex/) | Reference library and citation keys, reached through `zot`. |
 | [Plane](https://plane.so) | Self-hosted task tracker behind the `productivity` skill; runs in Docker on any server. |
 
-## Install on macOS
+## Install
+
+pi comes from its own installer on macOS and Linux alike:
 
 ```sh
-brew install ripgrep fd uv pnpm gh jq typst tectonic pandoc poppler imagemagick ffmpeg stow worktrunk lazygit yazi zoxide neovim rustup pi-coding-agent
-wt config shell install
-curl -fsSL https://releases.herdr.dev/core/install.sh | sh
-brew install --cask ghostty obsidian zotero browseros superwhisper
-uv tool install --upgrade "yt-dlp[default,curl-cffi]" --with bgutil-ytdlp-pot-provider
-uv tool install crawl4ai && crawl4ai-setup
-pnpm add -g @tobilu/qmd
-pi install npm:@tintinweb/pi-subagents
+curl -fsSL https://pi.dev/install.sh | sh
 pi install npm:pi-vim
 ```
 
-The Herdr app installs from https://herdr.dev/download/.
+On macOS, the command-line tools and apps come from Homebrew:
+
+```sh
+brew install ripgrep fd uv pnpm gh jq typst tectonic pandoc poppler imagemagick ffmpeg stow worktrunk lazygit yazi zoxide neovim rustup
+brew install --cask ghostty obsidian zotero browseros superwhisper
+```
+
+On Linux, the same command-line tools come from the distribution's package manager (`ripgrep`, `fd-find`, `gh`, `jq`, `pandoc`, `poppler-utils`, `imagemagick`, `ffmpeg`, `stow`, `neovim`) and the rest from their own installers (uv, pnpm, rustup, typst, tectonic, worktrunk, lazygit, yazi, zoxide).
+
+On both, once uv, pnpm and worktrunk are there:
+
+```sh
+wt config shell install
+uv tool install --upgrade "yt-dlp[default,curl-cffi]" --with bgutil-ytdlp-pot-provider
+uv tool install crawl4ai && crawl4ai-setup
+pnpm add -g @tobilu/qmd
+```
+
+Rex installs as https://www.superlogical.com/rex/docs/installation describes: the app on macOS, the server on Linux.
+On macOS, link the app's `rex` CLI into a folder on the PATH such as `~/.local/bin`, since the app puts it there only inside a Rex pane.
 Better BibTeX installs from its release page into Zotero.
 Plane self-hosting follows https://developers.plane.so/self-hosting/overview.
 The tools in "Own tools" install from their repos as each README describes.

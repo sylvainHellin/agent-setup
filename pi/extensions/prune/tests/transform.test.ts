@@ -192,6 +192,28 @@ describe("harness notices, shell commands and commits", () => {
 	});
 });
 
+describe("commit hashes from agent CLI notices", () => {
+	const notice = (id: string, text: string, customType = "session-channel"): BranchEntry => ({
+		type: "custom_message",
+		id,
+		customType,
+		content: text,
+		display: true,
+	});
+	const entries: BranchEntry[] = [
+		notice(
+			"n1",
+			'<agent_notice from="fix (worker)">\nSubagent fix (worker) exited with code 0 after 4m.\nReport: /var/tmp/agents/c74150/fix.md\n--- report ---\n**Done** -- commits `1f2e3d4` and 5a6b7c8d0e, `cafebabe` not a hash… [pruned: 9 chars, entry e224bd3a in parent session]\n</agent_notice>\nThis notice comes from the `agent` CLI.',
+		),
+		notice("n2", '<peer_message from="ab12cd">\nI committed 9a8b7c6 here\n</peer_message>'),
+		notice("n3", "<agent_notice from=\"x\">\n7d6e5f4\n</agent_notice>", "smart-compact"),
+	];
+
+	it("collects the hashes in a subagent's exit notice, not in peer messages or other custom messages", () => {
+		assert.deepEqual(collectCommitHashes(entries), ["1f2e3d4", "5a6b7c8d0e"]);
+	});
+});
+
 describe("re-pruning a pruned session", () => {
 	const OLD = "/tmp/s/2026-09-23T14-01-52-950Z_01a0ce92-a835.jsonl";
 	const kept = `${long(200, "k")}… [pruned: 55 chars, entry e29e829f in parent session]`;

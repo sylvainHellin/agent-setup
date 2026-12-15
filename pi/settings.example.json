@@ -1,10 +1,6 @@
 {
   "packages": [
-    "npm:pi-vim",
-    {
-      "source": "npm:@tintinweb/pi-subagents",
-      "skills": []
-    }
+    "npm:pi-vim"
   ],
   "skills": [
     "~/code/tidemark/skills"

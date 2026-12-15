@@ -1,5 +1,8 @@
 # Instruction files (`AGENTS.md` / `CLAUDE.md`)
 
+Your own repos and folders carry only `AGENTS.md`, with no `CLAUDE.md`, not even as a symlink: Claude Code reads `AGENTS.md` itself from v2.1.277 on, and a `CLAUDE.md` beside it would hide it.
+A repo owned by others keeps its own files.
+
 ## Target shape
 
 A root file that is a launchpad: what the project is, how to verify a change, and where everything else lives. The shape below is the code-repo case; a non-code config file (e.g. global agent config) drops `## Build and test` and instead carries the few writing / tooling / workflow rules that apply to every task.

@@ -10,10 +10,13 @@
  * the output channel, and a bell or OSC sequence would corrupt it. RPC still
  * reports hasUI=true, so ctx.mode is the gate. session_start records the mode
  * for the shared helper, whose other callers have no ctx at hand.
+ *
+ * A child started by the `agent` CLI (`AGENT_PARENT` set) gets no end-of-turn
+ * notification; its lead receives the report (`notifyAgentFinished`).
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { notify, setNotifyMode } from "./shared/notify.js";
+import { notifyAgentFinished, setNotifyMode } from "./shared/notify.js";
 
 export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
@@ -22,6 +25,6 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("agent_end", async (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
-		notify("Pi", "Agent finished");
+		notifyAgentFinished();
 	});
 }

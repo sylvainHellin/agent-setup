@@ -31,9 +31,10 @@
  *   8. A wrap-up rubric, so compaction is not spent as a session ends.
  *   9. The continuation says the missing tool result is expected, because the
  *      agent read that absence as a crash in 15 of 17 logged firings.
- *  10. No escalation ladder inside a subagent child: every file in `agents/`
- *      excludes this extension (`exclude_extensions: smart-compact`), since
- *      pi-subagents runs children in-process and they carry no env marker.
+ *  10. No escalation ladder inside a subagent child: a pi started by the
+ *      `agent` CLI (`AGENT_PARENT` set, `../shared/agent-child.ts`) gets
+ *      neither the rungs nor the automatic-prune fallback advisory; the
+ *      `smart_compact` tool and the compaction hooks stay registered.
  *  11. Three silent-failure fixes: the continuation and fallback notices are
  *      queued as `followUp` while the agent streams, a stuck pending
  *      compaction is swept after ten minutes, and the native-summary fallback
@@ -89,6 +90,7 @@ import type {
 import { Type } from "typebox";
 import { AUTO_PRUNE_EVENT, AUTO_PRUNE_FALLBACK_TOKENS, type AutoPruneEvent } from "../prune/src/auto-config.ts";
 import { estimatePrunedTokens } from "../prune/src/estimate.ts";
+import { isAgentChild } from "../shared/agent-child.ts";
 
 import { createSmartBoundaryConfig, type SmartBoundaryConfigStore } from "./src/config.js";
 import { neutralizeStaleSteeringMessages } from "./src/context-filter.js";
@@ -209,6 +211,11 @@ function handleAutoPruneEvent(pi: ExtensionAPI, event: AutoPruneEvent, runtimeSt
   }
 
   if (event.sessionId !== runtimeState.currentSessionId) {
+    return;
+  }
+
+  // Change 10: the fallback is a rung of the ladder, which a child never gets.
+  if (isAgentChild()) {
     return;
   }
 
@@ -707,6 +714,11 @@ async function monitorContextUsage(
   // Nagging the agent while its own compaction is in flight only trains it to
   // ignore the warnings.
   if (getPendingSmartCompaction(runtimeState)) {
+    return;
+  }
+
+  // Change 10: a short-lived delegated run gets no ladder.
+  if (isAgentChild()) {
     return;
   }
 

@@ -7,14 +7,14 @@ A skill is a directory with a `SKILL.md` entry point and optional sibling files.
 Only `name` and `description` are required. A skill with no `description` does not load at all.
 
 - `name`: lowercase letters, numbers, hyphens; no leading/trailing/double hyphen. Prefer gerund/verb form (`processing-inbox-notes`, not `inbox`) so the trigger is obvious.
-- `description`: the single highest-leverage line in the skill. It is the only text always in context, and the sole basis on which the agent decides to load the skill. It must state both what the skill does AND when to use it, in the words a user would actually say.
+- `description`: the single highest-leverage line in the skill. It is the only text always in context, and the sole basis on which the agent decides to load the skill. It holds only triggers: when to load it, in the words a user would actually say, never what the skill contains or how it works.
 
 Optional, rarely needed: `license`, `compatibility` (environment requirements), `metadata`, `allowed-tools`, `disable-model-invocation` (true = loadable only via `/skill:name`).
 
 ### Writing the description
 
 Trigger-first and terse: open with "Load when/before ..." and name the concrete situations, file types, and phrases that should fire it, including near-misses where it competes with another skill.
-Add capability wording only where needed to disambiguate (for example which CLI).
+Name a CLI or tool only as a trigger word, never to explain which tool to use; that rule lives in the body.
 Keep it under ~35 words: every description sits in context on every turn of every session.
 
 - Weak: `Helps with PDFs.`
@@ -54,7 +54,7 @@ In a sibling file: the full reference for one variant, per-variant assets / work
 1. Capture intent: what task, what triggers it, which variants (if any). Decide process vs content-variant.
 2. Draft the `description` first and hardest: it determines whether the skill ever loads.
 3. Write a lean `SKILL.md` to the target shape. Put variant detail and any code recipe over ~10 lines into siblings from the start.
-4. Create the directory in a skills folder pi reads (the `skills` array in `settings.json`, or `~/.pi/agent/skills/`). Run `/reload` in an open session to pick it up.
+4. Create the directory in `~/.agents/skills/<name>/` (or link it there from a dotfiles repo), the folder pi and other harnesses read by default. Run `/reload` in an open session to pick it up.
 5. Show the draft, line count, and structure for review before finishing.
 
 ## Mode: refactor (bloated skill)

@@ -249,15 +249,27 @@ export function shortenCommand(cmd: string, max: number, hit: { n: number }, mar
 /** A commit hash at the start of a line: `[branch abc1234] msg` (git commit) or `abc1234 msg` (git log --oneline). */
 const COMMIT_LINE = /^(?:\[[^\]\n]*?\s)?([0-9a-f]{7,40})\]?\s/gm;
 
+/** Hashes anywhere in a subagent's report: 7 to 40 hex characters with a digit and a letter. */
+function reportHashes(text: string): string[] {
+	return (text.replace(POINTER_ANY, "").match(/\b[0-9a-f]{7,40}\b/g) ?? []).filter((h) => /[a-f]/.test(h) && /\d/.test(h));
+}
+
 /**
  * Short commit hashes from the output of committing shell commands (line-start
- * hashes only) and from subagent reports. Prune pointers are removed first, so
- * their entry ids never pass for commits.
+ * hashes only) and from subagent reports: the `agent` CLI's exit notices, which
+ * session-channel delivers as `<agent_notice>` custom messages, and `Agent` and
+ * `get_subagent_result` results, which sessions from before the CLI still hold.
+ * Prune pointers are removed first, so their entry ids never pass for commits.
  */
 export function collectCommitHashes(entries: BranchEntry[]): string[] {
 	const commands = new Map<string, string>();
 	const hashes = new Set<string>();
 	for (const entry of entries) {
+		if (entry.type === "custom_message" && entry.customType === "session-channel") {
+			const text = textOf(entry.content).text;
+			if (text.startsWith("<agent_notice")) for (const h of reportHashes(text)) hashes.add(h);
+			continue;
+		}
 		const msg = entry.type === "message" ? entry.message : undefined;
 		if (msg?.role === "assistant") {
 			for (const b of blocksOf(msg.content)) {
@@ -268,13 +280,11 @@ export function collectCommitHashes(entries: BranchEntry[]): string[] {
 			const command = commands.get(String(msg.toolCallId)) ?? "";
 			const subagent = msg.toolName === "Agent" || msg.toolName === "get_subagent_result";
 			if (!subagent && !/\bgit\b[^|;]*\bcommit\b/.test(command)) continue;
-			const text = textOf(msg.content).text.replace(POINTER_ANY, "");
+			const text = textOf(msg.content).text;
 			const found = subagent
-				? (text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])
-				: [...text.matchAll(COMMIT_LINE)].map((m) => m[1]);
-			for (const h of found) {
-				if (/[a-f]/.test(h) && /\d/.test(h)) hashes.add(h);
-			}
+				? reportHashes(text)
+				: [...text.replace(POINTER_ANY, "").matchAll(COMMIT_LINE)].map((m) => m[1]).filter((h) => /[a-f]/.test(h) && /\d/.test(h));
+			for (const h of found) hashes.add(h);
 		}
 	}
 	return [...hashes];

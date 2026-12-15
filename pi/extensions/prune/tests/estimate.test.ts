@@ -42,6 +42,37 @@ describe("estimateBaseline", () => {
 		assert.equal(estimateBaseline(branch), 10_000);
 	});
 
+	it("ignores the measured request of an automatic prune, which held the tail its notice does not count", () => {
+		const branch: BranchEntry[] = [
+			user("u1", "x".repeat(1_800)),
+			assistant("a1", "ok", usage(2_000, 10_000)),
+			{
+				type: "custom_message",
+				id: "n",
+				customType: NOTICE_TYPE,
+				content: "notice",
+				display: true,
+				details: { charsAfter: 36_000, auto: "seam", inPlace: true },
+			},
+			// 11k fixed + 20k pruned + a 19k tail left whole.
+			{ type: "custom", id: "m", customType: MEASURED_ENTRY, data: { tokensAfter: 50_000 } } as BranchEntry,
+		];
+		assert.equal(estimateBaseline(branch), 12_000 - 1_000);
+	});
+
+	it("is the floor when the branch opens with a compaction, whose kept replies counted the context before it", () => {
+		// pi's projection of a compacted branch: the compaction, the entries it kept, then what followed it.
+		const branch = [
+			{ type: "compaction", id: "k", summary: "s".repeat(3_600) } as BranchEntry,
+			user("u0", "x".repeat(1_800)),
+			assistant("a0", "ok", usage(2_000, 150_000)),
+			user("u1", "x".repeat(1_800)),
+			assistant("a1", "ok", usage(2_000, 20_000)),
+		];
+		assert.equal(estimateBaseline(branch), BASELINE_MIN);
+		assert.equal(estimateBaseline(branch.slice(1)), BASELINE_MAX, "without the compaction the kept reply is the first one");
+	});
+
 	it("clamps implausible values and falls back without any usage", () => {
 		assert.equal(estimateBaseline([assistant("a1", "ok", usage(500_000))]), BASELINE_MAX);
 		assert.equal(estimateBaseline([user("u1", "x".repeat(90_000)), assistant("a1", "ok", usage(10_000))]), BASELINE_MIN);

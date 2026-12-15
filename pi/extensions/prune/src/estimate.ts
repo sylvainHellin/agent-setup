@@ -37,14 +37,32 @@ const clamp = (n: number) => Math.round(Math.min(BASELINE_MAX, Math.max(BASELINE
 /**
  * The fixed part of a request. A pruned branch has measured it already
  * (`prune:measured` against its notice's chars); an unpruned one gets it from
- * its first reply's usage minus the messages sent before it.
+ * its first reply's usage minus the messages sent before it; a compacted one
+ * gets the floor.
+ *
+ * An automatic prune takes the second way too. Its measured request also held
+ * the tail it left whole (src/auto.ts), about 20k tokens its notice's chars
+ * leave out, so the difference would count that tail as fixed and the next
+ * prune would count it again as content. The repeat prunes of the trial logs
+ * (21 Nov to 1 Dec 2026) got a baseline of 20k to 28k that way on one machine
+ * (4 prunes) and a median 26k on another (115), where the first reply
+ * gives about 7k to 10k, and the measured request came out a median 25 %
+ * below their estimates.
  */
 export function estimateBaseline(branch: EstimateEntry[]): number {
 	const measured = [...branch].reverse().find((e) => e.type === "custom" && e.customType === MEASURED_ENTRY);
 	const notice = [...branch].reverse().find((e) => e.type === "custom_message" && e.customType === NOTICE_TYPE);
 	const after = (measured?.data as { tokensAfter?: number } | undefined)?.tokensAfter;
-	const chars = (notice?.details as PruneNoticeDetails | undefined)?.charsAfter;
-	if (typeof after === "number" && after > 0 && typeof chars === "number") return clamp(after - chars / CHARS_PER_TOKEN);
+	const details = notice?.details as PruneNoticeDetails | undefined;
+	const chars = details?.charsAfter;
+	if (!details?.auto && typeof after === "number" && after > 0 && typeof chars === "number") return clamp(after - chars / CHARS_PER_TOKEN);
+
+	// pi's projection of a compacted branch opens with the compaction and the
+	// entries it kept, whose replies still carry the usage of the context before
+	// it, so no reply measures the fixed part. A reply written after the
+	// compaction, minus the chars before it, came out under the floor on all 16
+	// measured server prunes after a compaction (21 Nov to 1 Dec 2026).
+	if (branch[0]?.type === "compaction") return BASELINE_MIN;
 
 	let before = 0;
 	for (const e of branch) {

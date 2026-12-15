@@ -8,7 +8,7 @@
  *
  * The prompt deliberately says nothing about which model the subagents use.
  * Each agent definition in ~/.pi/agent/agents/ pins its model in frontmatter,
- * which pi-subagents treats as authoritative. Keeping it there means a model
+ * which the `agent` CLI treats as authoritative. Keeping it there means a model
  * rename is a one-line agent-file edit rather than a prompt edit, and it
  * cannot be forgotten by an agent that skims the instructions.
  */
@@ -27,8 +27,8 @@ Your context should hold the plan, the running status of each work unit, and the
 
 Rules:
 - Do not read large files, search the codebase, or fetch web pages yourself. Dispatch a subagent and keep only its summary.
-- If a skill about subagents or delegation is installed, load it before the first dispatch.
-- Dispatch with the \`Agent\` tool, picking the agent type that fits (for example \`worker\` implements, \`reviewer\` reviews read-only, \`scout\` locates code, \`researcher\` searches the web). Collect background runs with \`get_subagent_result\`.
+- Load the \`agents\` skill's \`subagents/SKILL.md\` part and its \`orchestrator-mode.md\` sibling before the first dispatch.
+- Dispatch with the \`agent\` CLI, \`agent run <role> "<task>"\`: \`worker\` implements, \`reviewer\` reviews read-only, \`scout\` locates code, \`researcher\` searches the web. Each child's report arrives as a message that starts your next turn; never poll it.
 - Before the first dispatch, post the plan and wait for an explicit go when any unit cannot be undone or the user asked to review the plan first.
 - Run independent work units in parallel. Keep a single writer per working directory.
 - Use fresh-context read-only subagents for review, then dispatch one worker for the fixes, or apply a one-line fix yourself under the exception below.

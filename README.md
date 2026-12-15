@@ -9,10 +9,10 @@ It is meant as an inspiration to adapt and customize, rather than a setup to cop
 
 | Path | What it is |
 |---|---|
-| [`pi/extensions/`](pi/extensions/README.md) | 26 pi extensions: context management without lossy summaries (`prune` with an automatic mode, `smart-compact`), a plan and annotate review loop, a comment inbox for tidemark, `/review` and `/diff` with inline comments, an orchestrator mode, a persistent Python tool, guardrails. |
+| [`pi/extensions/`](pi/extensions/README.md) | 29 pi extensions: context management without lossy summaries (`prune` with an automatic mode, `smart-compact`), a plan and annotate review loop, a comment inbox for tidemark, `/review` and `/diff` with inline comments, an orchestrator mode, a persistent Python tool, guardrails. |
 | [`pi/skills/`](pi/skills/README.md) | Seven generic skills: agents (writing skills and instruction files, subagents), code and code review (tests first, parallel worktrees), writing (avoiding AI tells), documents (Typst and LaTeX, TikZ figures, document parsing), knowledge (Obsidian vault and Zotero), web, task tracking. |
 | [`pi/AGENTS.md`](pi/AGENTS.md), [`pi/SYSTEM.md`](pi/SYSTEM.md) | Global instructions and a persona template, with placeholders for personal details. |
-| [`pi/agents/`](pi/agents/) | Subagent types for `@tintinweb/pi-subagents`: scout, researcher, worker, reviewer. |
+| [`pi/agents/`](pi/agents/) | Role files for the subagents the `agent` command starts as separate pi processes: scout, researcher, worker, reviewer. |
 | [`pi/prompts/`](pi/prompts/) | Prompt templates: plan, brainstorm, debug, grill-me, research, handoffs, wrap-up, commit. |
 | [`TOOLS.md`](TOOLS.md) | The CLIs and apps the setup relies on. |
 
@@ -22,6 +22,8 @@ That repo holds the page template with its themes (plain, TUM), the `tidemark` C
 For TikZ figures in one consistent look, see [tex-fig](https://github.com/sylvainHellin/tex-fig); the `documents` skill teaches the agent to use it.
 
 ## Install
+
+pi itself comes from its installer, `curl -fsSL https://pi.dev/install.sh | sh`, on macOS and Linux alike.
 
 ```sh
 git clone https://github.com/sylvainHellin/agent-setup.git ~/code/agent-setup
@@ -36,14 +38,15 @@ ln -s ~/code/agent-setup/pi/extensions ~/.pi/agent/extensions
 ln -s ~/code/agent-setup/pi/skills     ~/.pi/agent/skills
 ln -s ~/code/agent-setup/pi/agents     ~/.pi/agent/agents
 ln -s ~/code/agent-setup/pi/prompts    ~/.pi/agent/prompts
-cp pi/AGENTS.md pi/agent-tool-description.md pi/subagents.json ~/.pi/agent/
+cp pi/AGENTS.md pi/keybindings.json ~/.pi/agent/
 cp pi/SYSTEM.md ~/.pi/agent/APPEND_SYSTEM.md
+mkdir -p ~/.local/bin && ln -s ~/.pi/agent/extensions/session-channel/bin/agent ~/.local/bin/agent
 ```
 
 `APPEND_SYSTEM.md` adds the persona to pi's default system prompt; saved as `SYSTEM.md`, it replaces that prompt instead.
 The placeholders in `AGENTS.md` and `APPEND_SYSTEM.md` need filling in, and [`pi/settings.example.json`](pi/settings.example.json) merges into `~/.pi/agent/settings.json`; pi picks everything up after a restart.
-`agent-tool-description.md` and `subagents.json` configure `@tintinweb/pi-subagents`.
-The third-party CLIs the skills call are listed in [`TOOLS.md`](TOOLS.md), with a Homebrew install block.
+The last line puts the `agent` command on the PATH (`~/.local/bin` must be on it): it starts each subagent as a separate pi process in a background Rex tab and wakes the calling session when the child ends (`agent --help`).
+The third-party CLIs and apps the skills call, Rex among them, are listed in [`TOOLS.md`](TOOLS.md), with install steps for macOS and Linux.
 
 For report pages and lessons, Tidemark installs as its README describes (sections Install, Configure and Agent skills).
 The `skills` entry in `settings.example.json` already points pi at its skills in `~/code/tidemark/skills`.

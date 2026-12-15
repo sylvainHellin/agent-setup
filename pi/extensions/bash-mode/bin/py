@@ -1,0 +1,837 @@
+#!/usr/bin/env -S uv run --quiet --no-project --python 3.13 python -I
+"""py: a persistent IPython kernel per pi session, for pi's bash mode (../index.ts) and any shell.
+
+Port of pi's python-repl extension (../../python-repl/): the same uv launch, library set and
+jupyter_client kernel handling, as a CLI. Variables, imports and loaded data survive between shell calls.
+
+  py 'code'              runs the code; the last expression's value is shown as Out[n]
+  py <<'EOF' ... EOF     the same, code on stdin
+  py --timeout 600 ...   seconds before the cell is interrupted (default 120, max 3600); variables survive
+  py --session NAME ...  another kernel than the session's
+  py --status | --stop | --reset
+
+Shape: this file is both client and daemon. The client (standard library only) talks JSON lines over a Unix
+socket to a daemon, which this file starts under `uv run --with <libraries>` in its own session, so the kernel
+outlives the shell command that started it, whose process group a harness may kill at its timeout. The daemon serves
+one request at a time, so concurrent calls in a session are serialised, and it stops itself after PY_IDLE_TIMEOUT
+seconds (default 3600) without a cell; there is no session-end hook. A call after an idle stop or a crash says its kernel is fresh.
+
+Session: --session NAME, else $PI_SESSION_ID (set by pi, so each pi session in the bash mode keeps one kernel), else
+the cwd.
+State: $PY_CLI_DIR (default /tmp/py-cli-<uid>)/<session>/: sock, lock, pid, daemon.log, kernel.json, and out/ with
+figures (PNG) and the last 8 full outputs, removed when the daemon stops. Each cell runs in the calling shell's folder.
+Both folders must be real folders of the user closed to others (0700); anything else is refused, never repaired.
+The client signals a daemon only after the socket's peer credentials name a `py --daemon <this folder>` process.
+A full-output file holds at most PY_OUTPUT_CAP characters (default 16 MiB): the first and last halves.
+"""
+
+import base64
+import collections
+import fcntl
+import hashlib
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+PYTHON_VERSION = "3.13"
+LIBRARIES = [
+    "ipykernel",
+    "jupyter-client",
+    "polars",
+    "duckdb",
+    "pandas",
+    "pyarrow",
+    "openpyxl",
+    "matplotlib",
+    "pyyaml",
+    "rdflib",
+]
+DEFAULT_TIMEOUT_S = 120
+MAX_TIMEOUT_S = 3600
+DEFAULT_IDLE_S = 3600
+START_TIMEOUT_S = 300
+INTERRUPT_GRACE_S = 10
+STOP_GRACE_S = 15
+MAX_IMAGES = 20
+# pi's truncateTail defaults: the last 2000 lines or 50 KB, whichever is hit first.
+MAX_LINES = 2000
+MAX_BYTES = 50 * 1024
+DEFAULT_OUTPUT_CAP = 16 * 1024 * 1024
+KEEP_OUTPUTS = 8
+
+USAGE = """usage: py [--session NAME] [--timeout S] 'code'    (or code on stdin: py <<'EOF')
+       py [--session NAME] --status | --stop | --reset
+A persistent IPython kernel per pi session; variables survive between calls. Preloaded: pl (polars), pd, np,
+duckdb; also pyarrow, openpyxl, matplotlib (figures saved as PNG, paths printed), pyyaml, rdflib. Other
+libraries: uv run --with <pkg>. A cell is interrupted after --timeout seconds (default 120) and keeps its state;
+the kernel stops after PY_IDLE_TIMEOUT seconds idle (default 3600). --stop and --reset end the kernel."""
+
+
+def fail(message, code=2):
+    sys.stderr.write(message + "\n")
+    sys.exit(code)
+
+
+# ---------------------------------------------------------------- session folder
+
+
+def session_key(explicit):
+    return (
+        explicit
+        or os.environ.get("PI_SESSION_ID")
+        or "cwd:" + os.path.realpath(os.getcwd())
+    )
+
+
+def session_dir(key):
+    base = os.environ.get("PY_CLI_DIR") or f"/tmp/py-cli-{os.getuid()}"
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", key)[:40].strip("_.") or "s"
+    return os.path.join(base, f"{slug}-{hashlib.sha256(key.encode()).hexdigest()[:8]}")
+
+
+def paths(sdir):
+    p = {name: os.path.join(sdir, name) for name in ("sock", "lock", "pid", "daemon.log", "used", "out")}
+    p["dir"] = sdir
+    return p
+
+
+def state_dir(path, create):
+    """True when `path` is a usable state folder, False when it is missing and not to be made. Makes it (0700) when
+    missing and `create`; refuses a symlink, a non-folder, another user's folder or one open to others, untouched."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        if not create:
+            return False
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        try:
+            os.mkdir(path, 0o700)
+        except FileExistsError:
+            pass
+        st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode):
+        fail(f"py: {path} is a symlink; refusing it as a state folder (set PY_CLI_DIR to a real folder of yours)", 1)
+    if not stat.S_ISDIR(st.st_mode):
+        fail(f"py: {path} is not a folder; refusing it as a state folder", 1)
+    if st.st_uid != os.getuid():
+        fail(f"py: {path} belongs to another user; set PY_CLI_DIR to a folder of yours", 1)
+    if st.st_mode & 0o077:
+        fail(f"py: {path} is open to other users (mode {st.st_mode & 0o777:o}); refusing it (chmod 700 it or set PY_CLI_DIR)", 1)
+    return True
+
+
+def session_paths(key, create):
+    """The session's paths once its root and folder pass state_dir, or None when they do not exist yet."""
+    sdir = session_dir(key)
+    if not (state_dir(os.path.dirname(sdir), create) and state_dir(sdir, create)):
+        return None
+    return paths(sdir)
+
+
+def proc_info(pid):
+    """(parent pid, uid, arguments joined by spaces) of a live process, or None."""
+    if os.path.isdir("/proc/self"):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                args = f.read().replace(b"\0", b" ").decode(errors="replace")
+            with open(f"/proc/{pid}/status") as f:
+                fields = dict(line.split(":", 1) for line in f if ":" in line)
+            return int(fields["PPid"]), int(fields["Uid"].split()[0]), args
+        except (OSError, KeyError, ValueError):
+            return None
+    r = subprocess.run(["ps", "-ww", "-o", "ppid=,uid=,args=", "-p", str(pid)], capture_output=True, text=True)
+    parts = r.stdout.strip().split(None, 2)
+    if r.returncode or len(parts) < 3:
+        return None
+    return int(parts[0]), int(parts[1]), parts[2]
+
+
+def is_daemon(pid, sdir):
+    info = proc_info(pid)
+    return bool(info) and info[1] == os.getuid() and f" --daemon {sdir} " in f" {info[2]} "
+
+
+def daemon_pid(conn, p):
+    """The PID of the py daemon behind a connection, from the socket's peer credentials; exits when the listener is
+    any other process, so a planted socket or pid file never gets a signal sent anywhere."""
+    pid = None
+    try:
+        if hasattr(socket, "SO_PEERCRED"):  # Linux: struct ucred {pid, uid, gid}
+            pid = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))[0]
+        else:  # macOS: LOCAL_PEERPID (0x002) at level SOL_LOCAL (0)
+            pid = struct.unpack("i", conn.getsockopt(0, 0x002, struct.calcsize("i")))[0]
+    except OSError:
+        pass
+    if not pid or not is_daemon(pid, p["dir"]):
+        fail(f"py: the listener on {p['sock']} (pid {pid}) is not a py daemon of this session; refusing to use or signal it", 1)
+    return pid
+
+
+def connect(sock_path):
+    """A connection to a live daemon, or None."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.connect(sock_path)
+        return s
+    except OSError:
+        s.close()
+        return None
+
+
+# ---------------------------------------------------------------- client
+
+
+def log_tail(p):
+    try:
+        with open(p["daemon.log"], errors="replace") as f:
+            return f.read()[-2000:].strip()
+    except OSError:
+        return ""
+
+
+def start_daemon(sdir, key, p):
+    """Starts the daemon in its own session and returns a connection once it listens."""
+    idle = os.environ.get("PY_IDLE_TIMEOUT") or str(DEFAULT_IDLE_S)
+    args = ["uv", "run", "--quiet", "--no-project", "--python", PYTHON_VERSION]
+    for lib in LIBRARIES:
+        args += ["--with", lib]
+    args += ["python", "-I", os.path.realpath(__file__), "--daemon", sdir, key, idle]
+    with open(p["daemon.log"], "wb") as log:
+        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log, start_new_session=True)
+    deadline = time.monotonic() + START_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            fail(f"py: the kernel daemon exited during start (status {proc.returncode}).\n{log_tail(p)}", 1)
+        conn = connect(p["sock"]) if os.path.exists(p["sock"]) else None
+        if conn:
+            return conn
+        time.sleep(0.05)
+    proc.kill()
+    fail(f"py: the kernel daemon did not listen within {START_TIMEOUT_S} s.\n{log_tail(p)}", 1)
+
+
+def daemon_connection(key):
+    p = session_paths(key, create=True)
+    conn = connect(p["sock"])
+    if not conn:
+        # One starter per session: a second caller waits here, then finds the first one's daemon.
+        with open(p["lock"], "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            conn = connect(p["sock"])
+            if not conn:
+                for stale in (p["sock"], p["pid"]):
+                    try:
+                        os.unlink(stale)
+                    except FileNotFoundError:
+                        pass
+                conn = start_daemon(p["dir"], key, p)
+    daemon_pid(conn, p)
+    return conn, p
+
+
+def read_line(conn):
+    buf = b""
+    while not buf.endswith(b"\n"):
+        chunk = conn.recv(65536)
+        if not chunk:
+            break
+        buf += chunk
+    return buf
+
+
+def execute(key, code, timeout):
+    conn, p = daemon_connection(key)
+    with conn:
+        try:
+            cap = int(os.environ.get("PY_OUTPUT_CAP") or DEFAULT_OUTPUT_CAP)
+        except ValueError:
+            fail("py: PY_OUTPUT_CAP takes a number of characters")
+        req = {"op": "execute", "code": code, "timeout": timeout, "cwd": os.getcwd(), "output_cap": cap}
+        conn.sendall((json.dumps(req) + "\n").encode())
+        raw = read_line(conn)
+    if not raw.strip():
+        fail(f"py: the kernel daemon closed the connection without a reply.\n{log_tail(p)}", 1)
+    reply = json.loads(raw)
+    sys.stdout.write(reply["text"])
+    sys.stdout.flush()
+    return {"ok": 0, "timeout": 124}.get(reply["status"], 1)
+
+
+def read_pid(p):
+    try:
+        with open(p["pid"]) as f:
+            info = json.load(f)
+        return int(info["pid"]), int(info["kernel_pid"]) if info.get("kernel_pid") else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, None
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def status(key):
+    p = session_paths(key, create=False)
+    conn = connect(p["sock"]) if p else None
+    if not conn:
+        print(f"not running (session {key})")
+        return 0
+    with conn:
+        pid = daemon_pid(conn, p)
+    print(f"running (session {key}, daemon pid {pid}, kernel pid {read_pid(p)[1]})")
+    return 0
+
+
+def stop(key):
+    """Ends the verified daemon with SIGTERM, which reaches it even while a cell runs or its kernel starts; SIGKILL
+    after STOP_GRACE_S, to the kernel only while it is still the daemon's child. Holds the start lock throughout, so
+    a daemon still starting is waited for and stopped, and leftovers are cleared only while nothing listens."""
+    p = session_paths(key, create=False)
+    if p is None:
+        print("no kernel was running")
+        return 0
+    with open(p["lock"], "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        conn = connect(p["sock"])
+        if not conn:
+            print("no kernel was running")
+        else:
+            with conn:
+                pid = daemon_pid(conn, p)
+            kernel_pid = read_pid(p)[1]
+            os.kill(pid, signal.SIGTERM)
+            deadline = time.monotonic() + STOP_GRACE_S
+            while alive(pid) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if alive(pid) and is_daemon(pid, p["dir"]):
+                info = proc_info(kernel_pid) if kernel_pid else None
+                for victim in ([kernel_pid] if info and info[0] == pid else []) + [pid]:
+                    try:
+                        os.kill(victim, signal.SIGKILL)
+                    except OSError:
+                        pass
+            print("kernel stopped; the next call starts a fresh one")
+        probe = connect(p["sock"])
+        if probe:
+            probe.close()
+            return 0
+        # An explicit stop is known to the caller, so the next kernel carries no "fresh kernel" notice.
+        for leftover in (p["sock"], p["pid"], p["used"]):
+            try:
+                os.unlink(leftover)
+            except FileNotFoundError:
+                pass
+        shutil.rmtree(p["out"], ignore_errors=True)
+    return 0
+
+
+def client(argv):
+    session = None
+    timeout = DEFAULT_TIMEOUT_S
+    action = None
+    code = None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            print(USAGE)
+            return 0
+        if a == "--session" or a == "--timeout":
+            if i + 1 >= len(argv):
+                fail(f"py: {a} needs a value\n{USAGE}")
+            if a == "--session":
+                session = argv[i + 1]
+            else:
+                try:
+                    timeout = min(max(float(argv[i + 1]), 1), MAX_TIMEOUT_S)
+                except ValueError:
+                    fail(f"py: --timeout takes seconds, not {argv[i + 1]!r}")
+            i += 2
+            continue
+        if a in ("--status", "--stop", "--reset"):
+            action = a
+        elif a == "--":
+            if i + 1 < len(argv):
+                code = argv[i + 1]
+            i = len(argv)
+            continue
+        elif a.startswith("--") and code is None:
+            fail(f"py: unknown option {a}\n{USAGE}")
+        elif code is None:
+            code = a
+        else:
+            fail(f"py: give the code as one argument or on stdin\n{USAGE}")
+        i += 1
+    key = session_key(session)
+    if action == "--status":
+        return status(key)
+    if action in ("--stop", "--reset"):
+        return stop(key)
+    if code is None:
+        if sys.stdin.isatty():
+            fail(USAGE)
+        code = sys.stdin.read()
+    if not code.strip():
+        fail(f"py: no code given\n{USAGE}")
+    return execute(key, code, timeout)
+
+
+# ---------------------------------------------------------------- daemon (runs under uv with LIBRARIES)
+
+INIT_CODE = """
+get_ipython().run_line_magic("xmode", "Plain")
+try:
+    get_ipython().run_line_magic("colors", "nocolor")
+except Exception:
+    get_ipython().run_line_magic("colors", "NoColor")
+import numpy as np, pandas as pd, polars as pl, duckdb
+import matplotlib
+matplotlib.rcParams["figure.dpi"] = 100
+pd.set_option("display.width", 200)
+pd.set_option("display.max_columns", 50)
+pl.Config.set_tbl_cols(50)
+pl.Config.set_tbl_rows(25)
+pl.Config.set_tbl_width_chars(200)
+pl.Config.set_fmt_str_lengths(80)
+"""
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def strip_ansi(s):
+    return ANSI.sub("", s).replace("\r\n", "\n").replace("\r", "\n")
+
+
+class Spool:
+    """A cell's text. In memory while it fits the screen; past MAX_BYTES characters or MAX_LINES lines it streams
+    into out/output-*.txt as it arrives. The file keeps at most `cap` characters: the first half, a marker, and the
+    last half, which waits in memory (bounded) until the cell ends. Only the last KEEP_OUTPUTS files are kept."""
+
+    def __init__(self, out_dir, cap):
+        self.out_dir = out_dir
+        self.cap = max(cap, 2 * MAX_BYTES)
+        self.head_cap = self.cap // 2
+        self.keep_tail = self.cap - self.head_cap
+        self.mem = []
+        self.file = self.path = None
+        self.head = 0  # characters written to the file's head
+        self.tail = collections.deque()  # the latest chunks, at least keep_tail and MAX_BYTES characters
+        self.tail_size = 0
+        self.size = 0
+        self.newlines = 0
+        self.last = ""
+
+    def write(self, s):
+        if not s:
+            return
+        self.size += len(s)
+        self.newlines += s.count("\n")
+        self.last = s[-1]
+        self.tail.append(s)
+        self.tail_size += len(s)
+        bound = max(self.keep_tail, MAX_BYTES)
+        while self.tail_size - len(self.tail[0]) >= bound:
+            self.tail_size -= len(self.tail.popleft())
+        if self.file is not None:
+            self._to_head(s)
+        elif self.out_dir:
+            self.mem.append(s)
+            if self.size > MAX_BYTES or self.newlines >= MAX_LINES:
+                self._open()
+        elif self.size <= MAX_BYTES:
+            self.mem.append(s)  # a silent internal cell: nothing is saved
+
+    def section(self, s):
+        """A block of its own after the output so far (a result, a traceback, a notice)."""
+        if self.last not in ("", "\n"):
+            self.write("\n")
+        self.write(s + "\n")
+
+    def _to_head(self, s):
+        n = min(len(s), self.head_cap - self.head)
+        if n > 0:
+            self.file.write(s[:n])
+            self.head += n
+
+    def _open(self):
+        os.makedirs(self.out_dir, mode=0o700, exist_ok=True)
+        fd, self.path = tempfile.mkstemp(dir=self.out_dir, prefix="output-", suffix=".txt")
+        self.file = os.fdopen(fd, "w", encoding="utf-8", errors="replace", newline="")
+        old = sorted(
+            (e for e in os.scandir(self.out_dir) if e.name.startswith("output-") and e.path != self.path),
+            key=lambda e: e.stat().st_mtime_ns,
+        )
+        for e in old[: max(0, len(old) - (KEEP_OUTPUTS - 1))]:
+            try:
+                os.unlink(e.path)
+            except OSError:
+                pass
+        mem, self.mem = self.mem, []
+        for s in mem:
+            self._to_head(s)
+
+    def finish(self):
+        """The text for the screen: all of it, or its tail under a notice naming the full-output file."""
+        if self.file is None:
+            full = "".join(self.mem)
+            if full and not full.endswith("\n"):
+                full += "\n"
+            if not self.out_dir or truncate_tail(full.rstrip("\n")) is None:
+                return full
+            self._open()
+        tail = "".join(self.tail)
+        rest = self.size - self.head
+        dropped = max(0, rest - self.keep_tail)
+        if dropped:
+            self.file.write(
+                f"\n[... {dropped} characters dropped here: output capped at {self.cap} characters (PY_OUTPUT_CAP);"
+                f" this file keeps the first {self.head} and the last {self.keep_tail} ...]\n"
+            )
+        if rest:
+            self.file.write(tail[len(tail) - min(rest, self.keep_tail) :])
+        self.file.close()
+        window = tail[-MAX_BYTES:]
+        if len(window) < self.size:  # starts mid-text: drop its partial first line
+            nl = window.find("\n")
+            if 0 <= nl < len(window.rstrip("\n")):
+                window = window[nl + 1 :]
+        body = window.rstrip("\n")
+        cut = truncate_tail(body)
+        if cut is not None:
+            body = cut[0]
+        shown = body.count("\n") + 1
+        total = self.newlines + (0 if self.last == "\n" else 1)
+        if dropped:
+            head = f"[output capped at {self.cap} characters ({dropped} dropped from the middle of the file); last {shown} of {total} lines shown; full output: {self.path}]"
+        else:
+            head = f"[output truncated to the last {shown} of {total} lines; full output: {self.path}]"
+        return f"{head}\n{body}\n"
+
+
+class Collector:
+    def __init__(self, out_dir=None, cap=DEFAULT_OUTPUT_CAP):
+        self.out = Spool(out_dir, cap)
+        self.result = None
+        self.images = []
+        self.error = None
+
+    def text(self, s):
+        self.out.write(strip_ansi(s))
+
+    def bundle(self, data, is_result):
+        has_image = False
+        for mime in ("image/png", "image/jpeg"):
+            if mime in data:
+                has_image = True
+                if len(self.images) < MAX_IMAGES:
+                    self.images.append((mime, data[mime].strip()))
+        plain = data.get("text/plain")
+        if plain is None or (has_image and plain.startswith("<Figure")):
+            return
+        if is_result:
+            self.result = plain
+        else:
+            self.text(plain if plain.endswith("\n") else plain + "\n")
+
+    def handle(self, msg):
+        kind, c = msg["msg_type"], msg["content"]
+        if kind == "stream":
+            self.text(c["text"])
+        elif kind == "execute_result":
+            self.bundle(c.get("data", {}), True)
+        elif kind == "display_data":
+            self.bundle(c.get("data", {}), False)
+        elif kind == "error":
+            self.error = {
+                "ename": c.get("ename", ""),
+                "evalue": c.get("evalue", ""),
+                "traceback": "\n".join(c.get("traceback", [])),
+            }
+
+
+class Kernel:
+    def __init__(self, sdir):
+        from jupyter_client.manager import KernelManager
+
+        # IPC sockets and the connection file in the session folder, so the kernel's command line names the folder.
+        self.km = KernelManager(
+            kernel_name="python3",
+            transport="ipc",
+            ip=os.path.join(sdir, "k"),
+            connection_file=os.path.join(sdir, "kernel.json"),
+        )
+        self.kc = None
+        self.proc = None
+
+    def start(self, cwd):
+        """Starts the kernel process with SIGTERM held back, so a stop arriving meanwhile cannot orphan it."""
+        held = []
+        previous = signal.signal(signal.SIGTERM, lambda *_: held.append(True))
+        try:
+            # The kernel echoes fd-level output to its own stdout; nobody reads it.
+            self.km.start_kernel(
+                cwd=cwd,
+                env={**os.environ, "PYDEVD_DISABLE_FILE_VALIDATION": "1"},
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.proc = self.process()
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+        if held:
+            sys.exit(0)
+
+    def ready(self):
+        self.kc = self.km.client()
+        self.kc.start_channels()
+        self.kc.wait_for_ready(timeout=120)
+        self.run(INIT_CODE, 60, silent=True)
+
+    def process(self):
+        try:
+            return self.km.provisioner.process
+        except Exception:
+            return None
+
+    def pid(self):
+        proc = self.process()
+        return proc.pid if proc else None
+
+    def restart(self):
+        self.km.restart_kernel(now=True)
+        self.proc = self.process()
+        self.kc.wait_for_ready(timeout=120)
+        self.run(INIT_CODE, 60, silent=True)
+
+    def run(self, code, timeout, silent=False, cancelled=lambda: False, col=None):
+        """pi's bridge.run: interrupt at the timeout (or when the caller hangs up), restart if that does not land."""
+        from queue import Empty
+
+        kc, km = self.kc, self.km
+        msg_id = kc.execute(code, silent=silent, store_history=not silent, allow_stdin=False)
+        col = col or Collector()
+        deadline = time.monotonic() + timeout
+        interrupted = False
+        while True:
+            if not interrupted and cancelled():
+                deadline = time.monotonic()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if interrupted:
+                    self.restart()
+                    return col, "restarted", None
+                km.interrupt_kernel()
+                interrupted = True
+                deadline = time.monotonic() + INTERRUPT_GRACE_S
+                continue
+            try:
+                msg = kc.get_iopub_msg(timeout=min(remaining, 1.0))
+            except Empty:
+                if not km.is_alive():
+                    self.restart()
+                    col.text("[kernel died; started a fresh one]\n")
+                    return col, "restarted", None
+                continue
+            if msg.get("parent_header", {}).get("msg_id") != msg_id:
+                continue
+            if msg["msg_type"] == "status" and msg["content"].get("execution_state") == "idle":
+                break
+            col.handle(msg)
+        count = None
+        try:
+            reply = kc.get_shell_msg(timeout=5)
+            count = reply["content"].get("execution_count")
+        except Empty:
+            pass
+        if interrupted:
+            return col, "timeout", count
+        return col, ("error" if col.error else "ok"), count
+
+    def close(self):
+        """Ends the kernel, also one half started or interrupted by SIGTERM mid-call; kills it if shutdown fails."""
+        proc = self.process() or self.proc
+        if self.kc:
+            try:
+                self.kc.stop_channels()
+            except Exception:
+                pass
+        try:
+            if self.km.has_kernel:
+                self.km.shutdown_kernel(now=True)
+        except Exception:
+            pass
+        # Popen.poll() reaps the child, so kill() never reaches a reused PID.
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.kill()
+                proc.wait(5)
+            except Exception:
+                pass
+
+
+def truncate_tail(text):
+    """The last MAX_LINES lines within MAX_BYTES, cut at a line start where possible; None when nothing is cut."""
+    lines = text.split("\n")
+    if len(lines) <= MAX_LINES and len(text.encode()) <= MAX_BYTES:
+        return None
+    kept, size = [], 0
+    for line in reversed(lines[-MAX_LINES:]):
+        n = len(line.encode()) + 1
+        if size + n > MAX_BYTES:
+            if not kept:
+                kept.append(line.encode()[-MAX_BYTES:].decode(errors="ignore"))
+            break
+        kept.append(line)
+        size += n
+    kept.reverse()
+    return "\n".join(kept), len(kept), len(lines)
+
+
+def render(col, status, count, timeout, out_dir):
+    """Appends the result, traceback, notices and figure paths to the cell's output and returns the screen text."""
+    out = col.out
+    if col.result is not None:
+        out.section(f"Out[{count if count is not None else '?'}]: {strip_ansi(col.result)}")
+    if col.error:
+        out.section(strip_ansi(col.error["traceback"]).strip() or f"{col.error['ename']}: {col.error['evalue']}")
+    if status == "timeout":
+        out.section(f"[interrupted after {timeout:g}s; kernel state kept]")
+    if status == "restarted":
+        out.section("[the cell did not stop after the interrupt; the kernel was restarted and all variables are gone]")
+    for k, (mime, data) in enumerate(col.images):
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        fd, path = tempfile.mkstemp(dir=out_dir, prefix=f"fig{count or 0}-{k + 1}-", suffix=".png" if mime == "image/png" else ".jpg")
+        with os.fdopen(fd, "wb") as f:
+            f.write(base64.b64decode(data))
+        out.section(f"[figure: {path}]")
+    return out.finish()
+
+
+def hung_up(conn):
+    """True once the client closed its end (it sends nothing after the request)."""
+    try:
+        readable, _, _ = select.select([conn], [], [], 0)
+        return bool(readable) and conn.recv(1, socket.MSG_PEEK) == b""
+    except OSError:
+        return True
+
+
+def daemon(sdir, key, idle):
+    os.umask(0o077)
+    p = paths(sdir)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        os.unlink(p["sock"])
+    except FileNotFoundError:
+        pass
+    # Listen before the kernel is up: early callers wait in the backlog instead of starting a second daemon.
+    srv.bind(p["sock"])
+    srv.listen(64)
+    own_sock = os.stat(p["sock"]).st_ino
+
+    def release_sock():
+        """Unlinks the socket path unless a successor daemon already bound its own there."""
+        try:
+            if os.stat(p["sock"]).st_ino == own_sock:
+                os.unlink(p["sock"])
+        except FileNotFoundError:
+            pass
+
+    def write_pid(kernel_pid):
+        with open(p["pid"], "w") as f:
+            json.dump({"pid": os.getpid(), "kernel_pid": kernel_pid, "session": key}, f)
+        return kernel_pid
+
+    kernel = None
+    closing = False
+    try:
+        kernel = Kernel(sdir)
+        kernel.start(os.getcwd())
+        recorded = write_pid(kernel.pid())
+        kernel.ready()
+        notices = []
+        if os.path.exists(p["used"]):
+            notices.append("[fresh kernel: the previous one stopped (idle timeout or crash), so earlier variables are gone]")
+        last = time.monotonic()
+        while True:
+            left = idle - (time.monotonic() - last)
+            if not closing and left <= 0:
+                # Idle: new callers start a new daemon from here on; those already queued are still served.
+                release_sock()
+                closing = True
+            if closing:
+                srv.setblocking(False)
+                try:
+                    conn, _ = srv.accept()
+                except BlockingIOError:
+                    break
+            else:
+                srv.settimeout(left)
+                try:
+                    conn, _ = srv.accept()
+                except socket.timeout:
+                    continue
+            with conn:
+                conn.settimeout(10)
+                try:
+                    req = json.loads(read_line(conn) or b"null")
+                except (OSError, ValueError):
+                    req = None
+                if not isinstance(req, dict) or req.get("op") != "execute":
+                    continue  # a --status probe or a caller gone before sending
+                conn.settimeout(None)
+                if req.get("cwd"):
+                    kernel.run(f"import os as _py_os; _py_os.chdir({req['cwd']!r}); del _py_os", 30, silent=True)
+                timeout = float(req.get("timeout") or DEFAULT_TIMEOUT_S)
+                col = Collector(p["out"], int(req.get("output_cap") or DEFAULT_OUTPUT_CAP))
+                for notice in notices:
+                    col.out.section(notice)
+                notices = []
+                col, status, count = kernel.run(req["code"], timeout, cancelled=lambda: hung_up(conn), col=col)
+                if kernel.pid() != recorded:
+                    recorded = write_pid(kernel.pid())
+                open(p["used"], "w").close()
+                text = render(col, status, count, timeout, p["out"])
+                try:
+                    conn.sendall((json.dumps({"status": status, "text": text}) + "\n").encode())
+                except OSError:
+                    pass
+                last = time.monotonic()
+    finally:
+        release_sock()
+        srv.close()
+        if kernel:
+            kernel.close()
+        try:
+            with open(p["pid"]) as f:
+                if json.load(f).get("pid") == os.getpid():
+                    os.unlink(p["pid"])
+        except (OSError, ValueError):
+            pass
+        if not os.path.exists(p["sock"]):
+            shutil.rmtree(p["out"], ignore_errors=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--daemon"]:
+        daemon(sys.argv[2], sys.argv[3], float(sys.argv[4]))
+    else:
+        sys.exit(client(sys.argv[1:]))

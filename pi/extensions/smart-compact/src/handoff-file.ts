@@ -29,7 +29,7 @@ export function buildHandoffTimestamp(now: Date = new Date()): string {
  * two compactions inside the same second must not overwrite each other.
  *
  * The id alone only disambiguates within one process, because it is a
- * per-process counter starting at 1. Concurrent pi-subagents children share
+ * per-process counter starting at 1. Concurrent pi sessions can share
  * the project cwd, so two children compacting in the same second would both
  * build `...-smart-compact-1-...`; the optional disambiguator (the pid, in
  * practice) separates them.

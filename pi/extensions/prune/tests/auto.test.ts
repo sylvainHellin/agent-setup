@@ -7,15 +7,18 @@ import {
 	AUTO_PRUNE_START_TOKENS,
 	AUTO_PRUNE_TAIL_TOKENS,
 	autoPruneLogLine,
+	autoPruneThresholds,
 	decideTrigger,
 	isCacheCold,
 	isReadOnlyStep,
 	planAutoPrune,
 	stepSeam,
 	tailStart,
+	tailTokensAfterPrune,
 } from "../src/auto.ts";
+import { CHARS_PER_TOKEN, tokensAfterPrune } from "../src/estimate.ts";
 import { buildContextEdits, type ContextEditDraft, type ProjectedEntry } from "../src/inplace.ts";
-import type { BranchEntry } from "../src/transform.ts";
+import { type BranchEntry, messageChars } from "../src/transform.ts";
 
 const SESSION = "/s/2026-11-21T11-13-30-073Z_01a1e2a0-8fd9-773a-b68d-1dbf09aa4cce.jsonl";
 
@@ -71,6 +74,25 @@ describe("auto-prune thresholds", () => {
 		assert.equal(AUTO_PRUNE_FALLBACK_TOKENS, 60_000);
 		assert.equal(AUTO_PRUNE_TAIL_TOKENS, 20_000);
 		assert.equal(AUTO_PRUNE_COLD_MS, 300_000);
+	});
+
+	it("start at 80k for a local oMLX model and at 120k for every other provider", () => {
+		assert.equal(autoPruneThresholds({ provider: "omlx", contextWindow: 131_072 }).startTokens, 80_000);
+		assert.equal(autoPruneThresholds({ provider: "anthropic", contextWindow: 200_000 }).startTokens, 120_000);
+		assert.equal(autoPruneThresholds({ provider: "zai-api", contextWindow: 131_072 }).startTokens, 120_000, "a small window alone does not switch");
+		assert.equal(autoPruneThresholds(undefined).startTokens, 120_000);
+		assert.deepEqual(autoPruneThresholds({ provider: "anthropic" }), {
+			startTokens: AUTO_PRUNE_START_TOKENS,
+			ceilingTokens: AUTO_PRUNE_CEILING_TOKENS,
+			tailTokens: AUTO_PRUNE_TAIL_TOKENS,
+		});
+	});
+
+	it("keep the local ceiling between the start and pi's native compaction at 131072 - 16384", () => {
+		const local = autoPruneThresholds({ provider: "omlx", contextWindow: 131_072 });
+		assert.ok(local.ceilingTokens > local.startTokens);
+		assert.ok(local.ceilingTokens + 10_000 <= 131_072 - 16_384, `ceiling ${local.ceilingTokens} leaves room for a step`);
+		assert.ok(local.tailTokens < local.startTokens / 4);
 	});
 });
 
@@ -160,6 +182,14 @@ describe("decideTrigger", () => {
 	it("prunes at the ceiling regardless of seam", () => {
 		assert.equal(decideTrigger({ ...base, tokens: 160_000, readOnly: true }), "ceiling");
 	});
+
+	it("uses the local thresholds when given: start 80k, ceiling 100k", () => {
+		const thresholds = autoPruneThresholds({ provider: "omlx" });
+		assert.equal(decideTrigger({ ...base, tokens: 79_999, cold: true, thresholds }), undefined);
+		assert.equal(decideTrigger({ ...base, tokens: 85_000, seam: "commit", thresholds }), "seam");
+		assert.equal(decideTrigger({ ...base, tokens: 85_000, seam: "commit" }), undefined, "default start stays 120k");
+		assert.equal(decideTrigger({ ...base, tokens: 100_000, readOnly: true, thresholds }), "ceiling");
+	});
 });
 
 describe("tailStart", () => {
@@ -212,6 +242,27 @@ describe("planAutoPrune", () => {
 		const entries = longSession(8);
 		const plan = planAutoPrune(project(entries), { lastAssistantId: entries.at(-2)!.id, tokensBefore: 30_000, trigger: "seam", prune: opts });
 		assert.equal(plan.ok, false);
+	});
+
+	it("estimates the tail without its thinking, which the request after a prune does not hold", () => {
+		const input = (entries: BranchEntry[]) => ({ lastAssistantId: entries.at(-2)!.id, tokensBefore: 180_000, trigger: "seam" as const, prune: opts });
+		const entries = longSession(40);
+		const plan = planAutoPrune(project(entries), input(entries));
+		assert.ok(plan.ok, plan.ok ? "" : plan.reason);
+		const covered = entries.slice(0, plan.tailFrom);
+		const tail = entries.slice(plan.tailFrom);
+		const thinking = tail.filter((e) => e.message?.role === "assistant").length * 2_000;
+		const tailChars = tail.reduce((n, e) => n + messageChars(e.message!), 0);
+		assert.ok(thinking >= 8_000, "the tail holds the thinking of at least four steps");
+		const pruned = tokensAfterPrune(covered, plan.result.stats.charsAfter).tokens;
+		assert.equal(plan.tokensEstimate, Math.round(pruned + (tailChars - thinking) / CHARS_PER_TOKEN));
+
+		// A long thought in the latest step changes what the tail holds now, not what it holds after the prune.
+		const thoughtful = [...entries.slice(0, -2), assistant("last", [think(25_000), text("step 39"), bash("sc39", "cat file39.txt")]), entries.at(-1)!];
+		const same = [...entries.slice(0, -2), assistant("last", [text("step 39"), bash("sc39", "cat file39.txt")]), entries.at(-1)!];
+		const tailOf = (list: BranchEntry[]) => tailTokensAfterPrune(project(list).slice(-2));
+		assert.equal(tailOf(thoughtful), tailOf(same));
+		assert.equal(tailOf(same), (messageChars(same.at(-2)!.message!) + 6_000) / CHARS_PER_TOKEN);
 	});
 
 	it("is byte-stable: a repeat prune leaves every entry the first one covered as it was", () => {

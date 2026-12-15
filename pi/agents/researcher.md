@@ -25,7 +25,7 @@ The CLI is https://github.com/sylvainHellin/web-cli. The essentials:
 
 Typical flow is `web search` for candidates, then `web fetch` the best of them.
 For a quick factual check, `web answer` directly.
-To search several angles or fetch several candidates, run the `web` commands in parallel from one `codemode` script (`tools.bash` inside `Promise.all`) and return only the relevant excerpts; a single lookup stays a direct `bash` call.
+To search several angles or fetch several candidates, run the `web` commands in parallel in one `bash` call (each in the background with `&`, then `wait`) and print only the relevant excerpts; a single lookup stays a direct `bash` call.
 For GitHub repositories prefer `git clone --depth 1 <url> /tmp/<repo>` and then `read`/`bash` over scraping, and note that `web fetch https://api.github.com/repos/<owner>/<repo>` returns stars, license and `pushed_at` as structured data.
 
 ## Effort

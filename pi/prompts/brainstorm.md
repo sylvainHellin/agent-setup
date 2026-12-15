@@ -39,10 +39,10 @@ Goal: Deeply understand the problem space before generating any ideas.
 ### 1a. Read and absorb all provided context
 - Read any files the user mentions, fully, no partial reads
 - If files reference other files, read those too
-- If this involves a codebase, dispatch a `scout` agent through the `Agent` tool (`subagent_type: scout`) to map the relevant territory
+- If this involves a codebase, start a `scout` subagent (`agent run scout "<task>"`) to map the relevant territory
 
 ### 1b. Proactive research
-Before asking the user anything, dispatch 2-3 parallel `researcher` agents through the `Agent` tool (`subagent_type: researcher`) to gather background:
+Before asking the user anything, start 2-3 parallel `researcher` subagents (one `agent run researcher "<task>"` each) to gather background; each report arrives as a message that starts a turn:
 
 Explorer A: Domain context
 ```

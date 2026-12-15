@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# agent: pi subagents as separate pi processes in Rex tabs, alarms, and
+# messages between pi sessions, through the session-channel inboxes; a child's
+# exit and an alarm arrive in the calling pi session ($PI_SESSION_ID) as a
+# message that starts a turn. `agent --help` prints the usage.
+# Put it on the PATH with a symlink, for instance:
+#   ln -s ~/.pi/agent/extensions/session-channel/bin/agent ~/.local/bin/agent
+# It runs ../agent.ts next to its own real path (AGENT_CLI_SCRIPT overrides it,
+# for the tests or another layout).
+set -uo pipefail
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec node --no-warnings "${AGENT_CLI_SCRIPT:-$here/../agent.ts}" "$@"

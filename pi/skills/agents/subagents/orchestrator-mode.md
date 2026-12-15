@@ -22,7 +22,8 @@ File contents, diffs, search results and web pages stay in the subagents and com
 3. Dispatch the next unit.
    Pick the agent (`worker` to implement, `scout` or `researcher` to gather, `reviewer` to check) and give it a contract: the goal, what is in and out of scope, the acceptance criteria with their command, what to report.
    Point at the plan, research notes and files by path instead of paraphrasing them, since a paraphrase drops the details the child needs.
-   A bug fix runs as two dispatches: a worker writes a test that reproduces the bug without being asked for the fix, a run shows it failing, then a second worker fixes it, verified by that test and the full suite; the test is committed with the fix, never red on its own.
+   Judge by risk, as for review, whether a unit that adds or changes behaviour runs as two dispatches: a worker writes the first failing test (the reproduction or the most important behaviour) without being asked for the code and commits it on the branch, then a second worker makes it pass without changing that test and goes on one test at a time, verified by the full suite; the branch merges with `--squash`, so main never holds the red commit.
+   Complex or critical code gets the split; a small fix stays one dispatch.
 4. Collect a short status: what was done, what was not, risks and surprises.
    Keep the summary, never the raw output.
 5. Verify with fresh eyes (`SKILL.md`, "Check with fresh eyes") every unit that changed files.
@@ -31,9 +32,12 @@ File contents, diffs, search results and web pages stay in the subagents and com
    Every two or three units, have the full test suite run, not only the unit's own command.
 7. Loop or escalate.
    Blockers get an agent dispatched to fix them; a scope or product decision goes back to the user.
+   Merging a unit that passed review, fixing its accepted findings and checking a technical unknown are the orchestrator's own steps, never a question to the user.
+   Those decisions go to one board, a report page with question cards (`documents` skill), and the chat reply only names it.
+   After each comment export the board is rewritten so what is new for the user stands at the top: the questions still open, what happens with each of their comments, and one status line per item; an answered card becomes a line under Decided.
 
 Keep writes single-threaded: one writing agent at a time per worktree.
-Parallel writers each get their own worktree (`SKILL.md`, Mechanics); reading, review and validation parallelize freely.
+Parallel writers each get their own worktree (`SKILL.md`, "Starting a child"); reading, review and validation parallelize freely.
 
 ## Doubt pass
 
@@ -57,28 +61,27 @@ The task is done when all of these hold, and the final report lists any that do 
 
 ## Rhythm
 
-Blocking is the default, because the loop is a conversation: dispatch a unit, read the summary, decide the next one.
-`run_in_background: false` covers a single unit; for independent read-only units, dispatch several background calls and collect each with `get_subagent_result` (`wait: true`).
+The loop is a conversation: dispatch a unit, end the turn, read the report when its message starts the next one, decide the next unit.
+For independent read-only units, start several children in one turn; each report arrives as its own message.
 
-Leave a run uncollected when the unit is genuinely independent and long enough that blocking on it wastes the session: a slow build, a broad research sweep, a batch nothing downstream needs yet.
-Dispatch it, then keep working or hand back to the user.
+A unit that is genuinely independent and long (a slow build, a broad research sweep, a batch nothing downstream needs yet) needs no waiting turn: dispatch it, then keep working or hand back to the user, and its report arrives when it ends.
 
 ## Model policy
 
 Every subagent runs on its definition's default model.
-Override with `model` only for cause.
+Override with `--model` only for cause.
 The standing cause is the review pair: with two model families configured, every fresh-eyes review and doubt pass runs on both in parallel, so each catches what the other is blind to (`SKILL.md`, "Check with fresh eyes").
 
 ## Compacting mid-flight
 
-Compaction replaces the main session's context, while a background subagent keeps working through the boundary and `get_subagent_result` still answers afterwards.
-What can slip past is an in-flight completion notification.
+Compaction (`smart_compact` or pi's own) replaces the main session's context, while a child keeps working through the boundary in its own process, and its exit message reaches the session afterwards.
+What the compacted context loses is which children are out and what each report is for.
 
-Drain any agent whose result the handoff or the next decision depends on with `get_subagent_result` (`wait: true`); this bounded drain at the boundary is not the poll loop the tooling forbids.
-A worker that is nearly done is cheaper to wait for than to race.
-Skip the wait only for a long, fully-specified fire-and-forget job, and then the handoff carries that agent's id and the one-line check the continuation owes it.
+Before compacting, wait for any child whose report the handoff or the next decision depends on; a worker that is nearly done is cheaper to wait for than to race.
+For any other child, the handoff carries its name, its report path and the one-line check the continuation owes it; `agent ls` lists them again after the boundary.
 
 ## When the running state outgrows the context window
 
-Have an agent persist it to a tracking file at `.agents/workflow/<slug>/` (the starting `HEAD`, current state, completed units with the commands that verified them and their outcome, open work, risks, approvals still pending) and refresh from a concise read of that file rather than holding everything at once.
+Persist it to `.agents/workflow/<slug>/state.md`: the starting `HEAD`, then one line per unit (status, commit, worker name, report and findings paths, next step), open risks and approvals still pending.
+Update it whenever a unit's state changes, and refresh from a concise read of that file rather than holding everything at once.
 A resumed session rereads the file and `git status` before the next dispatch, and takes no approval from the earlier conversation for granted.

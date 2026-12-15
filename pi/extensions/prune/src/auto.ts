@@ -7,7 +7,8 @@
  * tool. It prunes at once on a cold cache, at a seam on a warm one (turn end,
  * a queued user message, a commit, a test run, text without edits; never
  * right after a read-only step), and at the ceiling regardless. The latest
- * step and about the last 20k tokens stay whole.
+ * step and about the last 20k tokens stay whole. A local model gets lower
+ * thresholds (`autoPruneThresholds` in src/auto-config.ts).
  *
  * Pure apart from the log append, so tests run the policy without pi.
  * The thresholds and the bus contract live in src/auto-config.ts, which
@@ -23,6 +24,7 @@ import {
 	AUTO_PRUNE_START_TOKENS,
 	AUTO_PRUNE_CEILING_TOKENS,
 	AUTO_PRUNE_TAIL_TOKENS,
+	type AutoPruneThresholds,
 	type AutoTrigger,
 	autoPruneLogPath,
 	type Seam,
@@ -121,11 +123,15 @@ export function decideTrigger(input: {
 	cold: boolean;
 	seam: Seam | undefined;
 	readOnly: boolean;
+	/** The session's thresholds (`autoPruneThresholds`); the defaults when absent. */
+	thresholds?: Pick<AutoPruneThresholds, "startTokens" | "ceilingTokens">;
 }): AutoTrigger | undefined {
 	const { tokens } = input;
-	if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < AUTO_PRUNE_START_TOKENS) return undefined;
+	const start = input.thresholds?.startTokens ?? AUTO_PRUNE_START_TOKENS;
+	const ceiling = input.thresholds?.ceilingTokens ?? AUTO_PRUNE_CEILING_TOKENS;
+	if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < start) return undefined;
 	if (input.cold) return "cold";
-	if (tokens >= AUTO_PRUNE_CEILING_TOKENS) return "ceiling";
+	if (tokens >= ceiling) return "ceiling";
 	if (input.readOnly) return undefined;
 	return input.seam ? "seam" : undefined;
 }
@@ -164,6 +170,22 @@ export function tailStart(projected: ProjectedEntry[], lastAssistantId: string, 
 	return from;
 }
 
+/**
+ * Estimated tokens the tail a prune leaves whole holds in the next request:
+ * its content without its thinking. Thinking costs 0.57 tokens per char while
+ * its loop runs, which is what `tailStart` sizes the tail by, but the request
+ * after a prune holds almost none of it: over the 220 measured prunes without
+ * a compaction in two machines' trial logs (21 Nov to 1 Dec 2026) the tail's
+ * thinking weighed 0.08 tokens per char there. One prune
+ * (23 Nov, 22:12 UTC) kept a tail of 26.8k tokens by usage, 23.1k of them the
+ * output of one thought, and its next request held 25.3k tokens in all.
+ */
+export function tailTokensAfterPrune(tail: ProjectedEntry[]): number {
+	let chars = 0;
+	for (const p of tail) for (const m of p.messages as Msg[]) chars += messageChars(m as never) - visibleThinkingChars(m as never);
+	return chars / CHARS_PER_TOKEN;
+}
+
 export type AutoPrunePlan =
 	| {
 			ok: true;
@@ -200,7 +222,7 @@ export function planAutoPrune(
 	const result = pruneBranch(entries, { ...input.prune, inPlace: true, auto: { trigger: input.trigger, tailTokens } });
 	const edits = buildContextEdits(covered, result);
 	if (edits.length === 0) return { ok: false, reason: "everything before the tail is already pruned" };
-	const tail = projected.slice(tailFrom).reduce((n, p) => n + projectedTokens(p), 0);
+	const tail = tailTokensAfterPrune(projected.slice(tailFrom));
 	const tokensEstimate = Math.round(tokensAfterPrune(entries, result.stats.charsAfter).tokens + tail);
 	const before = input.tokensBefore;
 	if (typeof before === "number" && before - tokensEstimate < AUTO_PRUNE_MIN_GAIN_TOKENS) {

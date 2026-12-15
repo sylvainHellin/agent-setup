@@ -1,5 +1,5 @@
 /**
- * tidemark inbox: lets the Tidemark server hand a page's comment export to the pi session
+ * Tidemark inbox: lets the Tidemark server hand a page's comment export to the pi session
  * that wrote the page ("Send to agent"), queued as a follow-up until the current turn ends.
  *
  * On every session_start (startup, /new, /resume, fork, reload) it opens one SSE stream,
@@ -26,11 +26,11 @@
  * live, with one short deadline, then closes the stream.
  * An SSE event `superseded` (another pi took over this session) closes the stream for good, with no DELETE.
  *
- * The base URL is `base_url` from the tidemark config (`$TIDEMARK_CONFIG`, else
+ * The base URL is `base_url` from the Tidemark config (`$TIDEMARK_CONFIG`, else
  * `$XDG_CONFIG_HOME/tidemark/config.toml`, else `~/.config/tidemark/config.toml`, else the same
  * files under the former name agent-pages, the lookup of Tidemark itself), else `$TIDEMARK_URL`;
  * with neither the extension does nothing.
- * Subagent sessions (pi-subagents children, recognised by their prompt markers) never register.
+ * A child started by the `agent` CLI (`AGENT_PARENT` set, `shared/agent-child.ts`) never registers.
  * Nothing here throws into pi or blocks startup, and the one notice is the line shown on injection.
  */
 
@@ -40,6 +40,7 @@ import { readFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isAgentChild } from "../shared/agent-child.ts";
 
 const MIN_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 60_000;
@@ -123,11 +124,6 @@ export function detectHarness(env: NodeJS.ProcessEnv, parentCommand: string | un
 	if (env.PASEO_AGENT_ID && parentCommand && /paseo/i.test(parentCommand)) return { harness: "paseo", where: env.PASEO_AGENT_ID };
 	if (env.HC_TERMINAL_ID) return { harness: "herdr", where: env.HC_TERMINAL_ID };
 	return { harness: "pi", where: "" };
-}
-
-/** pi-subagents children carry no env marker; their system prompt starts with `<active_agent name="..."/>` (see prune/index.ts). */
-export function isSubagentPrompt(prompt: string): boolean {
-	return /<active_agent name=|<sub_agent_context>|operating as a sub-agent/.test(prompt);
 }
 
 async function defaultParentCommand(): Promise<string | undefined> {
@@ -659,13 +655,7 @@ export function setup(pi: ExtensionAPI, options: Options = {}): void {
 	pi.on("session_start", async (_event, ctx) => {
 		try {
 			await stop();
-			let prompt = "";
-			try {
-				prompt = ctx.getSystemPrompt();
-			} catch {
-				// no prompt yet
-			}
-			if (isSubagentPrompt(prompt)) return;
+			if (isAgentChild(env)) return;
 			const session = ctx.sessionManager.getSessionId();
 			if (!session) return;
 			// Set up before anything async: a follow-up queued before a reload may start at once.

@@ -39,3 +39,12 @@ Added: `tidemark-inbox/` (pairs with the public Tidemark), `narrow/`, `subagents
 Rejected: the private-only extensions (Claude Max provider, plan limits, header, session move between machines, code-sync, mail drafts, AGENTS.md dedupe), the `recall` and `inbox` prompts (they depend on private tools and vault routines), and the private-only skills (machines, runbooks, email, briefing, calendar, digest, minutes).
 Source: chat with Sylvain, 2026-11-26.
 Status: accepted
+
+## 2026-12-15 - Refresh from the private setup: the agent CLI and the bash mode replace pi-subagents, Rex replaces Herdr
+
+Why: the private setup dropped `@tintinweb/pi-subagents` for its own `agent` CLI on 2026-12-13 and moved to Rex as terminal on 2026-12-14, so the copy described a design no longer in use; it is about to go to a colleague on Linux.
+Added: `bash-mode/` with its `edt`, `wr` and `py` helpers, `session-channel/` (the `agent` CLI and messaging on one machine), `local-bash-cap/`, `compact-tools/`, `editor-frame/`, `thinking-picker.ts`, `keybindings.json`; removed: `bash-timeout.ts`, `subagents-busy.ts`, `workflows-on-demand.ts`, `subagents.json`, `agent-tool-description.md`, `shared/hc-pane.ts` and the `workflows.md` skill page.
+The bash mode stays opt-in (`pi --bash` or `PI_BASH_MODE_DEFAULT=1`), where the private setup makes it the default, since it relies on CLIs a new user installs first.
+Rejected: the cross-machine half of `session-channel/` (ssh listing, messaging and session moves), the Neovim path of `/annotate`, `header/`, `plan-limits.ts`, `dedupe-context/` and the `recall` role, which need private tools or the Claude Max provider.
+Source: chat with Sylvain, 2026-12-15.
+Status: accepted

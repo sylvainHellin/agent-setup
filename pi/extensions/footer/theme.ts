@@ -2,17 +2,15 @@
  * Colour resolution for footer segments.
  *
  * The footer takes its colours from the terminal's 16-colour ANSI palette
- * rather than from literal hex. Inside the Herdr desktop app that palette is
- * the active Herdr theme's own (`themes/<name>.json` `ansi`, or a built-in
- * preset), so the footer follows a theme switch live, with no file read and
- * no subprocess. The same holds for a session on a remote machine whose
- * herdr-core terminals the local Herdr app draws, and any other terminal
- * simply shows its own palette.
+ * rather than from literal hex. Inside Rex that palette is the active Rex
+ * theme's own (a built-in one, or an imported ghostty theme), so the footer
+ * follows a theme switch live, with no file read and no subprocess. The same
+ * holds for a session on a remote machine whose Rex panes the local Rex app
+ * draws, and any other terminal simply shows its own palette.
  *
- * Reading the theme's hex values instead is not reliable: the theme picker's
- * choice lives in Herdr's internal `layouts/.state/` files, the built-in
- * presets (graphite, ink, moss, paper) have no colour file on disk, and a
- * remote machine has no Herdr app config at all.
+ * Reading the theme's hex values instead is not reliable: Rex keeps its theme
+ * choice and imported themes in the app's preferences, its built-in themes
+ * have no colour file on disk, and a remote machine runs only a Rex server.
  *
  * The one exception is the thinking level, which goes through pi's
  * getThinkingBorderColor so the label always matches the editor border.

@@ -4,15 +4,23 @@
 // It also resolves the two runtime packages index.ts imports the way
 // tsconfig.json's `paths` do (both from pi's install through the
 // extensions/node_modules link), so tests can load the extension itself.
+// Both sit at the top of a managed release's node_modules (the pi.dev
+// installer) and nested under pi-coding-agent in an npm global install;
+// the first path that exists wins.
+import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 
 const extensions = new URL("../../", import.meta.url);
+const firstExisting = (...paths) => {
+	const urls = paths.map((path) => new URL(path, extensions));
+	return (urls.find((url) => existsSync(url)) ?? urls[0]).href;
+};
 const PACKAGES = {
-	"@earendil-works/pi-tui": new URL(
+	"@earendil-works/pi-tui": firstExisting(
+		"node_modules/@earendil-works/pi-tui/dist/index.js",
 		"node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-tui/dist/index.js",
-		extensions,
-	).href,
-	typebox: new URL("node_modules/@earendil-works/pi-coding-agent/node_modules/typebox/", extensions).href,
+	),
+	typebox: firstExisting("node_modules/typebox/", "node_modules/@earendil-works/pi-coding-agent/node_modules/typebox/"),
 };
 
 registerHooks({

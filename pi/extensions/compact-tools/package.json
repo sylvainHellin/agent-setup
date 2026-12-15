@@ -1,0 +1,14 @@
+{
+  "name": "pi-extension-compact-tools",
+  "private": true,
+  "type": "module",
+  "description": "One-line rows for bash and read calls: status mark, tool name, first line of the call, a dim summary of the result; the expand key shows the tool's own full view.",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec tests/*.test.ts"
+  }
+}

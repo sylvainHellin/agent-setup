@@ -28,7 +28,4 @@ Markdown stays right for short records and for anything another program reads; a
 These apply to any text a reader or participant sees inside an asset (slide, letter, board label, handout, workshop canvas), not only to template-rendered documents.
 Load the `writing` skill before drafting this copy and run its review pass after; the rules below are the asset-specific additions to it.
 
-- State what a thing is for before how to use it, so the reader has the purpose before the mechanics: "This board collects and rates AI use cases. It has two areas: ...".
-- German reader-facing text stays impersonal: no "Du" address, but not stiffly formal either. Give instructions as infinitives or passively ("einen Zettel in das Feld ziehen") or as plain descriptive statements, rather than addressing the reader directly.
-- An asset carries only what must persist. Anything the presenter will say out loud does not belong on the slide or board; leaving it out keeps the asset a reference, not a script.
-- German copy has its own failure modes (LLM-typical Denglisch, calques, compound orthography, title conventions): `german-copy.md` in the `writing` skill.
+- German instructions on an asset use infinitives, the passive ("einen Zettel in das Feld ziehen") or plain statements, never direct address.

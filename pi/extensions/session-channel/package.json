@@ -1,0 +1,15 @@
+{
+  "name": "pi-extension-session-channel",
+  "private": true,
+  "type": "module",
+  "description": "Lets pi sessions on the same machine list, read and message each other through a file registry and per-session inboxes.",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec tests/*.test.ts",
+    "typecheck": "tsc -p ."
+  }
+}

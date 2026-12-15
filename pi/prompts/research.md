@@ -1,7 +1,7 @@
 ---
 description: Deep research on a topic using web access and codebase analysis
 ---
-Dispatch one `researcher` through the `Agent` tool (`subagent_type: "researcher"`, `run_in_background: false`) with this prompt:
+Start one `researcher` subagent with `agent run researcher "<the prompt below>"` and end your turn; its findings arrive as a message that starts your next turn.
 
 $@
 

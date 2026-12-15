@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -134,5 +134,50 @@ describe("subagent same-session safety", () => {
       /just compacted to reclaim context/i,
       "the continuation must say what happened rather than a bare continue",
     );
+  });
+});
+
+describe("agent CLI children", () => {
+  const SESSION_ID = "01a1e2a0-8fd9";
+  let previousParent;
+
+  beforeEach(() => {
+    previousParent = process.env.AGENT_PARENT;
+  });
+
+  afterEach(() => {
+    if (previousParent === undefined) delete process.env.AGENT_PARENT;
+    else process.env.AGENT_PARENT = previousParent;
+  });
+
+  function contextAt(mock, tokens) {
+    return mock.createContext({
+      hasUI: true,
+      cwd: projectCwd,
+      getContextUsage: () => ({ tokens, contextWindow: 400_000, percent: tokens / 400_000 }),
+      sessionManager: { getSessionId: () => SESSION_ID, getSessionFile: () => undefined },
+    });
+  }
+
+  async function climbAndPrune() {
+    const mock = await setupExtension();
+    for (const tokens of [130_000, 175_000, 215_000]) {
+      await mock.trigger("turn_end", { type: "turn_end" }, contextAt(mock, tokens));
+    }
+    mock.pi.events.emit("prune:auto", { type: "no-gain", sessionId: SESSION_ID, trigger: "seam", tokensBefore: 215_000 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return mock;
+  }
+
+  it("a main session gets the escalation ladder", async () => {
+    process.env.AGENT_PARENT = "";
+    const mock = await climbAndPrune();
+    assert.ok(mock.state.sentUserMessages.length >= 2, "the rungs reach a main session");
+  });
+
+  it("a child started by the agent CLI (AGENT_PARENT set) gets no rung and no automatic-prune fallback", async () => {
+    process.env.AGENT_PARENT = "01a2711c-eb04";
+    const mock = await climbAndPrune();
+    assert.deepEqual(mock.state.sentUserMessages, []);
   });
 });

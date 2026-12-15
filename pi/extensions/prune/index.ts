@@ -14,8 +14,9 @@
  * `turn_end` handler commits the same in-place edits when the cache is cold,
  * when the step ended on a seam (turn end, queued user message, commit, test
  * run, text without edits; never right after a read-only step), or at the
- * 160k ceiling, leaving the latest step and about the last 20k tokens whole.
- * The model sees the usual prune notice, smart-compact hears the outcome on
+ * 160k ceiling, leaving the latest step and about the last 20k tokens whole;
+ * a local oMLX model starts at 80k with a 100k ceiling and a 14k tail
+ * (`autoPruneThresholds`). The model sees the usual prune notice, smart-compact hears the outcome on
  * `pi.events` (it holds its advisory back and falls back to it when a prune
  * leaves over 60k), and each prune appends a line to
  * ~/.pi/agent/auto-prune.log.jsonl. Subagents get it too, except on their
@@ -31,11 +32,11 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import {
 	AUTO_PRUNE_EVENT,
-	AUTO_PRUNE_START_TOKENS,
 	type AutoPruneEvent,
 	appendAutoPruneLog,
 	autoPruneEnabled,
 	autoPruneLogLine,
+	autoPruneThresholds,
 	decideTrigger,
 	isCacheCold,
 	isReadOnlyStep,
@@ -47,6 +48,7 @@ import { buildContextEdits, type ContextEditDraft, entriesBeforeCall, type Proje
 import { applyThinkingFrontier, FRONTIER_ENTRY, restoreFrontier, THINKING_BATCH_CHARS } from "./src/thinking.ts";
 import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isAgentChild } from "../shared/agent-child.ts";
 import {
 	type BranchEntry,
 	type CallOrigin,
@@ -71,20 +73,6 @@ type StepMessage = { role: string; content?: unknown; timestamp?: number };
 
 /** Tools whose own flow owns the context: `smart_compact` compacts next, `prune` commits its own edits. */
 const SELF_MANAGED = new Set(["smart_compact", "prune"]);
-
-/**
- * pi-subagents children carry no env marker. Every child's prompt starts with
- * `<active_agent name="..."/>` (append and replace mode); only append mode adds
- * the `<sub_agent_context>` block, so the tag is what catches reviewer, scout,
- * researcher and recall.
- */
-function isSubagentSession(ctx: ExtensionContext): boolean {
-	try {
-		return /<active_agent name=|<sub_agent_context>|operating as a sub-agent/.test(ctx.getSystemPrompt());
-	} catch {
-		return false;
-	}
-}
 
 function sessionId(ctx: ExtensionContext): string | undefined {
 	try {
@@ -264,16 +252,17 @@ export default function prune(pi: ExtensionAPI) {
 		} catch {
 			return;
 		}
-		if (typeof tokens !== "number" || tokens < AUTO_PRUNE_START_TOKENS) return;
+		const thresholds = autoPruneThresholds(ctx.model);
+		if (typeof tokens !== "number" || tokens < thresholds.startTokens) return;
 
 		const pendingUser = (event.context?.pendingMessages ?? []).some((m) => (m as { role?: string })?.role === "user");
-		const subagent = isSubagentSession(ctx);
+		const subagent = isAgentChild();
 		// A subagent's last answer is its report: pruning after it only costs.
 		if (subagent && calls.length === 0 && !pendingUser) return;
 		const now = Date.now();
 		const cold = isCacheCold(now, latest(lastRequestAt, message.timestamp));
 		const seam = stepSeam(message as never, { pendingUser });
-		const trigger = decideTrigger({ tokens, cold, seam, readOnly: isReadOnlyStep(message as never) });
+		const trigger = decideTrigger({ tokens, cold, seam, readOnly: isReadOnlyStep(message as never), thresholds });
 		if (!trigger) return;
 
 		const sessionPath = ctx.sessionManager.getSessionFile();
@@ -283,7 +272,8 @@ export default function prune(pi: ExtensionAPI) {
 		const chain = sessionChain(sessionPath);
 		const opts = { parentPath: sessionPath, sessionChain: chain, callOrigins: callOrigins(chain), inPlace: true };
 		const lastAssistantId = event.messageEntryId ?? "";
-		let plan = planAutoPrune(projected, { lastAssistantId, tokensBefore: tokens, trigger, prune: opts });
+		const tailTokens = thresholds.tailTokens;
+		let plan = planAutoPrune(projected, { lastAssistantId, tokensBefore: tokens, trigger, prune: opts, tailTokens });
 		if (!plan.ok) {
 			emit({ type: "no-gain", sessionId: id, trigger, tokensBefore: tokens, reason: plan.reason });
 			return;
@@ -292,7 +282,7 @@ export default function prune(pi: ExtensionAPI) {
 		const dirs = [ctx.cwd, ...touched.map((f) => dirname(f.replace(/ \(deleted\)$/, "")))];
 		const extraModified = await commitFiles(pi, collectCommitHashes(ctx.sessionManager.getBranch() as BranchEntry[]), dirs);
 		if (extraModified.length) {
-			const again = planAutoPrune(projected, { lastAssistantId, tokensBefore: tokens, trigger, prune: { ...opts, extraModified } });
+			const again = planAutoPrune(projected, { lastAssistantId, tokensBefore: tokens, trigger, prune: { ...opts, extraModified }, tailTokens });
 			if (again.ok) plan = again;
 		}
 

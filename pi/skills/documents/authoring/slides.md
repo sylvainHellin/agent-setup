@@ -23,6 +23,8 @@ Read one of the user's finished decks before drafting, if they keep a folder of 
 - Ask for the time budget before building. Logical slides are what costs time; build pages are free.
 - Wording the user wrote or rewrote in a deck is deliberate: a reviewer's style finding on it goes to the user as a suggestion, and only typos and factual errors get fixed without asking.
 - Settle the flow before any slide exists: a numbered outline, one line per slide with its title and what it does or holds, which the user reorders and cuts; wording, template and figures come only after the user signs off the order.
+- Check every slide of the flow for what it relies on: a concept, term or number the target audience may not know is introduced on an earlier slide, and a slide whose basis comes later moves.
+  The audience decides what needs introducing, so ask the user who it is when they have not said; a flow they impose gets the same check, and any dependency on a later slide is flagged to them.
 - One focal point per slide, no dense text, and never override theme styling inline.
 - One visual identity across the deck: one theme (never alternate dark and light pages), one card or column style with only the accent colour varying, and no single item of a set highlighted.
 - Items side by side get equal line counts and the subtitle stays on one line: cut the copy rather than shrink the type, and never place an image with a white background on a tinted page.

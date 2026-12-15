@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { detectHarness, isSubagentPrompt, readBaseUrl, resolveBaseUrl, setup } from "../index.ts";
+import { detectHarness, readBaseUrl, resolveBaseUrl, setup } from "../index.ts";
 
 const SESSION = "01a20467-1111-7222-8333-944455556666";
 const MD = "# Comments on Test page\n\n- line 3: fix this\n";
@@ -204,7 +204,7 @@ class FakeServer {
 type Handler = (event: any, ctx: any) => unknown;
 
 /** The slice of the pi API the extension uses, recording what it is asked to do. */
-function mockPi(systemPrompt = "You are Jean-Claude.") {
+function mockPi(systemPrompt = "You are an assistant.") {
 	const handlers = new Map<string, Handler[]>();
 	const sent: { content: unknown; options: unknown }[] = [];
 	const notes: string[] = [];
@@ -253,7 +253,7 @@ async function startExtension(systemPrompt?: string, extraEnv: NodeJS.ProcessEnv
 }
 
 test("base url: top-level base_url of the config, else TIDEMARK_URL, else nothing", async () => {
-	assert.equal(readBaseUrl('# c\nbase_url = "https://h.ts.net:15443/"\n[roots]\nbase_url = "x"\n'), "https://h.ts.net:15443");
+	assert.equal(readBaseUrl('# c\nbase_url = "https://pages.example.org:8443/"\n[roots]\nbase_url = "x"\n'), "https://pages.example.org:8443");
 	assert.equal(readBaseUrl('[roots]\nbase_url = "https://nested"\n'), undefined);
 	assert.equal(readBaseUrl("base_url = 'http://h:1/pages'"), "http://h:1/pages");
 	const dir = mkdtempSync(join(tmpdir(), "api-inbox-"));
@@ -278,12 +278,6 @@ test("harness: paseo only when the parent is the paseo daemon, herdr with an hc 
 	assert.deepEqual(detectHarness({ PASEO_AGENT_ID: "a1", HC_TERMINAL_ID: "t4" }, "/usr/bin/fish"), { harness: "herdr", where: "t4" });
 	assert.deepEqual(detectHarness({ PASEO_AGENT_ID: "a1" }, "bash"), { harness: "pi", where: "" });
 	assert.deepEqual(detectHarness({}, "Paseo Daemon"), { harness: "pi", where: "" });
-});
-
-test("subagent sessions are recognised by the pi-subagents prompt markers", () => {
-	assert.equal(isSubagentPrompt('<active_agent name="worker"/>\n\nYou are'), true);
-	assert.equal(isSubagentPrompt("x <sub_agent_context>\nYou are operating as a sub-agent"), true);
-	assert.equal(isSubagentPrompt("You are Jean-Claude."), false);
 });
 
 test("registers on session_start with session, pid, host, harness and where", async () => {
@@ -668,10 +662,15 @@ test("shutdown sends DELETE and closes the stream", async () => {
 	assert.equal(server.listens.length, 1, "no reconnect after shutdown");
 });
 
-test("a subagent session never registers", async () => {
-	await startExtension('<active_agent name="worker"/>\n\nYou are a worker.');
+test("an agent CLI child (AGENT_PARENT set) never registers", async () => {
+	await startExtension("You are an assistant.\n<agent_cli_context>\nYou are the subagent worker-1.", { AGENT_PARENT: "01a2711c-eb04", AGENT_NAME: "worker-1" });
 	await sleep(300);
 	assert.equal(server.listens.length, 0);
+});
+
+test("a prompt that only mentions subagents still registers", async () => {
+	await startExtension('<active_agent name="worker"/>\n<sub_agent_context>\nYou are operating as a sub-agent.');
+	await until(() => server.listens.length === 1);
 });
 
 test("no base url: does nothing", async () => {

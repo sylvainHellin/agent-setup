@@ -44,11 +44,11 @@ const LAYOUT: { left: Groups; right: Groups; splitLeft: number; splitRight: numb
 		["pi", "model", "thinking"],
 		["path", "git"],
 		["session"],
-		["plan-mode", "orchestrator"],
+		["plan-mode", "orchestrator", "bash-mode"],
 		["statuses"],
 	],
 	// `limits` is left for a plan-usage extension to register; unregistered, it stays hidden.
-	right: [["context"], ["limits"], ["cost"]],
+	right: [["context"], ["limits"]],
 	splitLeft: 3,
 	splitRight: 1,
 };

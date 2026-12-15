@@ -22,7 +22,7 @@ Never install two skills with the same `name:` frontmatter: the loader cannot di
 
 ### 2. Tool-name audit
 
-Grep the upstream `SKILL.md`, every `reference/*.md`, and every Python script for harness-specific tool names and map them to pi: `Read`/`Write`/`Edit`/`Bash` to `read`/`write`/`edit`/`bash`, `Glob`/`Grep` to `fd`/`rg` through `bash`, `WebSearch`/`WebFetch` to the `web` CLI (`web` skill), `Task` to the `Agent` tool (`agents/subagents` skill), and `mcp__*` tools to the matching CLI or to pi's built-in MCP support (`docs/mcp.md` in the pi docs). Patch every occurrence; `reference/*.md` is loaded into context on demand, so a stale `WebSearch` there will silently misfire when the model follows the instructions.
+Grep the upstream `SKILL.md`, every `reference/*.md`, and every Python script for harness-specific tool names and map them to pi: `Read`/`Write`/`Edit`/`Bash` to `read`/`write`/`edit`/`bash`, `Glob`/`Grep` to `fd`/`rg` through `bash`, `WebSearch`/`WebFetch` to the `web` CLI (`web` skill), `Task` to the `agent` CLI (`agents/subagents` skill), and `mcp__*` tools to the matching CLI or to pi's built-in MCP support (`docs/mcp.md` in the pi docs). Patch every occurrence; `reference/*.md` is loaded into context on demand, so a stale `WebSearch` there will silently misfire when the model follows the instructions.
 
 ### 3. Path audit
 
@@ -52,7 +52,7 @@ Resolve every missing environment variable, command, or credential file, or docu
 
 - brew-only optional deps: macOS-shaped skills assume `brew install` is available. On a Linux server, that fails silently. Either replace with a cross-platform install command or mark as opt-in. Example: a skill ships `brew tap 199-bio/tap && brew install search-cli`; on Linux this is unreachable, so the upstream "primary" tool is unreachable and the skill only works via the documented "fallback" path. Mark the fallback as primary in the adapted SKILL.md.
 - Tests ship in `tests/fixtures/` but the skill never mentions them: The upstream SKILL.md often omits `tests/` from its install instructions. Always copy `tests/` and use the fixtures to smoke-test the validator scripts. A validator that only ships the happy path is theatre.
-- Auto-continuation patterns: Some skills use Claude Code's `Task` recursion to spawn "continuation agents" that pick up where a long report left off. In pi the equivalent is a background `Agent` call collected with `get_subagent_result`. Patches to `continuation.md` are non-trivial; verify by reading the file before and after.
+- Auto-continuation patterns: Some skills use Claude Code's `Task` recursion to spawn "continuation agents" that pick up where a long report left off. In pi the equivalent is an `agent run worker "<task>"` child, whose report arrives as a message when it ends. Patches to `continuation.md` are non-trivial; verify by reading the file before and after.
 
 ## Verification checklist
 

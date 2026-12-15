@@ -1,0 +1,15 @@
+{
+  "name": "pi-extension-bash-mode",
+  "private": true,
+  "type": "module",
+  "description": "Owns pi's bash tool: a 300 s kill timeout in normal pi, and with `pi --bash` the opt-in bash mode (only bash and read, commands past their timeout move to the background and report their exit, 8 KB output cap).",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "../smart-compact/node_modules/.bin/vitest run --root .",
+    "typecheck": "tsc -p ."
+  }
+}

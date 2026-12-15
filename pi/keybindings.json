@@ -1,0 +1,6 @@
+{
+  "$schema": "https://pi.dev/schemas/keybindings.schema.json",
+  "app.models.save": "ctrl+shift+s",
+  "app.thinking.save": "ctrl+shift+s",
+  "app.session.toggleSort": "ctrl+shift+s"
+}

@@ -32,4 +32,5 @@ Levers, cheapest first: shorten a description, move a rule from AGENTS.md into t
 ## Hygiene
 
 - No scheduled audit.
+- A rule lives in one file, the one that owns its domain; other files point to it, or say nothing when the owner is always loaded beside them (the global AGENTS.md, a skill's `SKILL.md` for its parts).
 - Before changing a skill, measure the token budget and check the runbooks' last-verified dates.

@@ -10,7 +10,7 @@ $@
 
 ## 1. Clean up
 
-- Stop the multiplexer tabs, dev servers and watchers this session started, unless they are meant to keep running; name the ones you leave up.
+- Close the Rex blocks this session started in the `agents` session, dev servers and watchers among them (`rex block ls -s agents`, then `rex block close -s agents <label>`), unless they are meant to keep running; name the ones you leave up.
 - Close the agent browser tabs (BrowserOS or similar) this session opened, since the browser is shared with other sessions.
 - Remove git worktrees and branches created during this session once their work is merged or abandoned.
 - Leave `/tmp` alone.
@@ -19,44 +19,19 @@ $@
 
 Cover every file that documents the state of the project: the vault project note (`knowledge` skill), the task tracker (`productivity/tasks` skill for Plane), READMEs, plans, the repo's `AGENTS.md`, and any other file the repo uses to record its state.
 In the task tracker, close what is done, update what moved, and create a task for each follow-up this session surfaced.
-Documents carry the current state only: rewrite stale passages in place instead of appending a history, since git keeps it.
 Fixing a stale fact in an instruction file belongs here; adding a new instruction goes through step 3.
 
 ## 3. Capture knowledge
 
-Facts learned about people, organisations, projects, papers or tools go to the vault through the `knowledge` skill, checking for an existing note first.
+Facts learned about people, organisations, projects, papers or tools go to the vault through the `knowledge` skill.
 
-Then look back over the session for anything that deserves to become durable instruction, so I have to give you less guidance next time.
-Each candidate needs a concrete moment of this session as evidence:
-
-- a correction I had to make more than once
-- a gotcha found the hard way, where the first attempt failed for a non-obvious reason
-- a tool, API or command whose real contract differed from its documentation
-- a convention that was implicit and that this session made explicit
-- a task where you spent significant time working out how to use the tools or where the information lives
+Then look back over the session for anything that deserves to become durable instruction, so I have to give you less guidance next time: read the `/reflect` prompt (`prompts/reflect.md` in your pi config directory) and apply its steps 1 to 3 (collect, filter, place) to this session, under its rule to propose only.
 
 A defect, missing option or misleading output in a tool I maintain myself (`<list your own CLIs here>`) is not an instruction candidate: fix the tool instead of documenting a workaround.
 First rule out a stale install by comparing the binary against the repo's latest commit, and reinstall if it lags.
 Only a trivial fix (a typo, a one-line help text) is made directly in the tool's repo, tested, committed and reinstalled, since other work is often in progress there.
 Every other defect is raised in the report with its evidence and a proposed fix, and I decide between fixing it now and a task.
 Documenting a workaround is only for tools I do not control.
-
-Rejection is the normal outcome, since every added line costs context on every future turn.
-Drop a candidate when it is a fact the model already knows, a one-off unlikely to recur, too vague to act on, already covered by an existing surface, or a property of the system that a pointer to the code, a `--help` or a vault note covers better than a copy.
-For a candidate that survives, load the `agents/authoring` skill and apply its tests before proposing it.
-
-Place each survivor:
-
-| Target | When |
-|---|---|
-| The global `AGENTS.md` (`~/.pi/agent/AGENTS.md`) | True for every task, on every machine |
-| The vault's or the project's own `AGENTS.md` | True only inside that vault or repo |
-| An existing skill in your skills directory | Gates on an artifact or task that skill already covers; variant detail goes in a sibling file, not `SKILL.md` |
-| A new skill | A recurring workflow with clear triggers, broad enough to grow |
-| Nothing | The default |
-
-Propose only: never edit an instruction surface in this command, even when the change looks obvious.
-Finding nothing worth capturing is a good result.
 
 ## 4. Write the handoff
 
@@ -121,4 +96,4 @@ Close with the reply format of the `writing` skill, and include:
 - the tasks closed, updated or created
 - the processes left running
 - the trivial tool fixes made in step 3, one line each, and each other tool defect with its evidence and proposed fix, awaiting the choice between fixing now and a task
-- each instruction candidate from step 3, led by the exact text to insert, followed by the exact target file path with enough surrounding context to place it, its evidence in one line, one line on why that surface and not the next one up, and anything it replaces; then stop and wait for approval
+- each instruction candidate from step 3, in the report format of `reflect.md` step 4; then stop and wait for approval

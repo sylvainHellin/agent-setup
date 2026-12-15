@@ -32,7 +32,7 @@ Upstream is a single-author package with restricted issue creation, so this is a
 4. Durable on-disk handoff.
    Before calling `ctx.compact`, the tool writes the agent-authored handoff to `.agents/handoff/<ISO-timestamp>-<compaction-id>-compaction-handoff.md` and echoes that path into the compaction summary and into the compaction entry `details`.
    The timestamp resolves to whole seconds, so the compaction id keeps two compactions in the same second from overwriting each other.
-   The id is a per-process counter, so concurrent pi-subagents children sharing the cwd would still collide on identical names; the file is therefore written with `flag: "wx"` and retried once under a pid-suffixed name, and an unresolvable collision warns instead of overwriting.
+   The id is a per-process counter, so concurrent sessions sharing the cwd could still collide on identical names; the file is therefore written with `flag: "wx"` and retried once under a pid-suffixed name, and an unresolvable collision warns instead of overwriting.
    A failed write warns and never blocks compaction.
    This closes the documented failure mode where the compaction summary is the only durable artifact.
 5. Distinct escalation rungs with a SelfCompact-style rubric.
@@ -70,9 +70,9 @@ Upstream is a single-author package with restricted issue creation, so this is a
    The continuation now names the missing result as the expected shape of success, forbids the retry and the handoff-file existence check, and tells the agent not to explain the compaction to the user.
 10. No escalation ladder inside a subagent child.
    Children load ambient extensions, and when the ladder fired in them it asked for a compaction they never performed: 45 warnings across 28 child runs, zero compactions, several children climbing to band 3 at ~248k tokens.
-   The fix lives in config: every file in `agents/` sets `exclude_extensions: smart-compact`.
-   `@tintinweb/pi-subagents` runs children in-process and sets no environment marker, so the extension cannot tell a child from a parent by itself.
-   Letting children call `smart_compact` instead was rejected: a short-lived delegated run that needs compaction is a sign the parent handed it too much, and compacting a child does nothing for the parent's context.
+   The `agent` CLI starts each child with `AGENT_PARENT` set (`../shared/agent-child.ts`), and in such a pi neither the rungs nor the automatic-prune fallback advisory are sent; the tool and the compaction hooks stay registered.
+   Leaving the extension out of children instead is not possible: pi has no flag to leave out one discovered extension, so the `exclude_extensions: smart-compact` line in `agents/*.md` is not applied.
+   Steering children towards `smart_compact` was rejected: a short-lived delegated run that needs compaction is a sign the parent handed it too much, and compacting a child does nothing for the parent's context.
 
 11. Three silent-failure fixes found by reviewing against the pi 0.83.0 runtime rather than the extension's own mocks.
    The continuation is now delivered with `followUp` unless the session is known idle: a bare send throws inside pi while the agent is still streaming, and the runtime swallows that rejection, so the old code could lose the continuation with no error, no UI notice and no agent signal.
